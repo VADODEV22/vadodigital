@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/lib/
+esim.json
+!.env.example
