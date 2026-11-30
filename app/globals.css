@@ -110,12 +110,12 @@ h1 span { display: block; }
 /* Phones draw the site at 80%. */
 body { zoom: 0.8; }
 
-/* On computers the whole site is drawn at 70% so it feels lighter.
-   Sizes that are divided by 0.7 below are ones that should stay as they were. */
+/* On computers the whole site is drawn at 56% (70%, then 80% of that) so it feels lighter.
+   Sizes that are divided by 0.56 below are ones that should stay as they were. */
 @media (min-width: 900px) {
-  body { zoom: 0.7; }
-  .wrap { max-width: 1560px; }
-  .hero { min-height: calc(100svh / 0.7); padding-top: 170px; gap: 40px; }
+  body { zoom: 0.56; }
+  .wrap { max-width: 1950px; }
+  .hero { min-height: calc(100svh / 0.56); padding-top: 170px; gap: 40px; }
   .hero-top { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 80px; align-items: end; }
   h1 { font-size: clamp(63px, 6.43vw, 108px); }
   .lede { font-size: 30px; }
@@ -123,7 +123,7 @@ body { zoom: 0.8; }
   .hero-actions .btn { min-height: 72px; padding: 0 34px; font-size: 24px; }
   .map.map-bare .map-view { aspect-ratio: auto; display: block; }
   /* size the map so the whole hero fits one screen */
-  .hero-map { width: 100%; max-width: max(1100px, calc((100svh / 0.7 - 600px) * 2.535)); margin: 0 auto; }
+  .hero-map { width: 100%; max-width: max(1100px, calc((100svh / 0.56 - 600px) * 2.535)); margin: 0 auto; }
   .map-readout { font-size: 26px; }
   .map.map-dark .map-key { font-size: 21px; }
 }
@@ -224,11 +224,11 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
 .side-nav button.is-on { color: var(--indigo); background: var(--indigo-wash); }
 
 @media (min-width: 900px) {
-  .appshell, .dash { min-height: calc(100svh / 0.7); }
+  .appshell, .dash { min-height: calc(100svh / 0.56); }
   .dash { grid-template-columns: 330px minmax(0, 1fr); }
   .dash-main { padding: 44px 56px 80px; gap: 24px; }
   .side {
-    position: sticky; inset: auto; top: 0; height: calc(100svh / 0.7);
+    position: sticky; inset: auto; top: 0; height: calc(100svh / 0.56);
     border-top: 0; border-right: 1px solid var(--stone);
     padding: 40px 28px 32px; display: flex; flex-direction: column; gap: 34px;
   }
