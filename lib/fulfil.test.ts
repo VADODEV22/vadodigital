@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KIND, fulfil, getSim, keys, type PaymentEvent } from "./fulfil.ts";
+import { KIND, fulfil, getActivity, getSim, keys, type PaymentEvent } from "./fulfil.ts";
 import { MemoryStore } from "./store.ts";
 import { SupplierError, type Supplier } from "./supplier/types.ts";
 
@@ -132,4 +132,29 @@ test("two requests for the same payment at the same moment credit once", async (
   assert.ok([a.state, b.state].includes("done"));
   assert.equal(s.calls.provision, 1);
   assert.equal(s.calls.fund.length, 1);
+});
+
+test("activity is recorded once per payment, for both sides of a gift", async () => {
+  const store = new MemoryStore(); const s = makeSupplier();
+  await fulfil(ev({}), { store, supplier: s.supplier });
+  await fulfil(ev({}), { store, supplier: s.supplier }); // repeat
+  await fulfil(ev({ id: 2n, kind: KIND.TopUp, simFeeUnits: 0n, amountUnits: 5n * USD }), { store, supplier: s.supplier });
+  await fulfil(ev({ id: 3n, kind: KIND.Drop, recipient: BOB, amountUnits: 4n * USD, simFeeUnits: 0n }), { store, supplier: s.supplier });
+
+  const alice = await getActivity(store, ALICE);
+  assert.deepEqual(alice.map((a) => a.type), ["gift_out", "topup", "esim"]);
+  assert.equal(alice[2]?.usd, 10);
+  assert.equal(alice[2]?.feeUsd, 3);
+  assert.equal(alice[0]?.other, BOB.toLowerCase());
+  const bob = await getActivity(store, BOB);
+  assert.deepEqual(bob.map((a) => a.type), ["gift_in"]);
+  assert.equal(bob[0]?.other, ALICE.toLowerCase());
+});
+
+test("a payment made through the swap helper counts as the wallet's own", async () => {
+  const store = new MemoryStore(); const s = makeSupplier();
+  const ZAP = "0x5F97152E26551d472faF5EE7F197ca949F8FB417";
+  await fulfil(ev({ payer: ZAP }), { store, supplier: s.supplier, selfPayers: [ZAP] });
+  assert.deepEqual((await getActivity(store, ALICE)).map((a) => a.type), ["esim"]);
+  assert.deepEqual(await getActivity(store, ZAP), []);
 });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Hex } from "viem";
+import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { fulfil } from "../../../lib/fulfil.ts";
 import { paymentFromTx } from "../../../lib/onchain.ts";
 import { deps } from "../../../lib/server.ts";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   const payment = await paymentFromTx(txHash as Hex);
   if (!payment) return NextResponse.json({ error: "no_payment" }, { status: 404 });
 
-  const result = await fulfil(payment, d);
+  const result = await fulfil(payment, { ...d, selfPayers: [DEPLOYMENT.vadoZap] });
   if (result.state === "done") {
     return NextResponse.json({
       state: "done",

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getSim, keys } from "../../../lib/fulfil.ts";
+import { getActivity, getSim, keys } from "../../../lib/fulfil.ts";
 import { DEFAULT_FEE_BPS } from "../../../lib/pricing.ts";
 import { deps } from "../../../lib/server.ts";
 import { COOKIE, readToken } from "../../../lib/session.ts";
@@ -19,11 +19,12 @@ export async function GET() {
 
   // Signed in, but the database is not connected yet: there is nothing to look up.
   const d = deps();
-  if (!d) return NextResponse.json({ wallet, sim: null, heldUsd: 0 });
+  if (!d) return NextResponse.json({ wallet, sim: null, heldUsd: 0, activity: [] });
 
   const sim = await getSim(d.store, wallet);
   const heldCents = Number((await d.store.get(keys.credit(wallet))) ?? "0");
-  if (!sim) return NextResponse.json({ wallet, sim: null, heldUsd: shown(heldCents / 100) });
+  const activity = await getActivity(d.store, wallet);
+  if (!sim) return NextResponse.json({ wallet, sim: null, heldUsd: shown(heldCents / 100), activity });
 
   let balanceUsd: number | null = null;
   let usedUsd: number | null = null;
@@ -40,5 +41,6 @@ export async function GET() {
     balanceUsd,
     usedUsd,
     heldUsd: shown(heldCents / 100),
+    activity,
   });
 }

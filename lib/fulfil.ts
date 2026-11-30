@@ -51,7 +51,34 @@ export type FulfilResult =
   | { state: "review" }
   | { state: "retry"; error: string };
 
+export interface Activity {
+  id: string;
+  type: "esim" | "topup" | "refill" | "gift_in" | "gift_out";
+  /** Data balance added, in the dollars the payer paid. */
+  usd: number;
+  /** One-time eSIM fee paid with it, if any. */
+  feeUsd: number;
+  /** The other wallet, for gifts. */
+  other?: string;
+  txHash: string;
+  at: string;
+}
+
+const MAX_ACTIVITY = 40;
+
+export async function getActivity(store: Store, wallet: string): Promise<Activity[]> {
+  const raw = await store.get(keys.acts(wallet));
+  return raw ? (JSON.parse(raw) as Activity[]) : [];
+}
+
+async function addActivity(store: Store, wallet: string, entry: Activity): Promise<void> {
+  const list = await getActivity(store, wallet);
+  if (list.some((a) => a.id === entry.id && a.type === entry.type)) return;
+  await store.set(keys.acts(wallet), JSON.stringify([entry, ...list].slice(0, MAX_ACTIVITY)));
+}
+
 export const keys = {
+  acts: (wallet: string) => `acts:${wallet.toLowerCase()}`,
   pay: (id: bigint | string) => `pay:${id}`,
   lock: (id: bigint | string) => `lock:${id}`,
   sim: (wallet: string) => `sim:${wallet.toLowerCase()}`,
@@ -64,6 +91,40 @@ export async function getSim(store: Store, wallet: string): Promise<SimRecord | 
 }
 
 export async function fulfil(
+  ev: PaymentEvent,
+  deps: { store: Store; supplier: Supplier; feeBps?: number; now?: () => Date; selfPayers?: string[] },
+): Promise<FulfilResult> {
+  const result = await deliver(ev, deps);
+  if (result.state === "done") {
+    // The activity list is a convenience. It must never undo a delivered payment.
+    await logActivity(ev, result.record, deps).catch(() => {});
+  }
+  return result;
+}
+
+async function logActivity(
+  ev: PaymentEvent,
+  record: PaymentRecord,
+  deps: { store: Store; now?: () => Date; selfPayers?: string[] },
+): Promise<void> {
+  const payer = ev.payer.toLowerCase();
+  const wallet = ev.recipient.toLowerCase();
+  // paying through our own swap helper is still the wallet paying for itself
+  const self = payer === wallet || (deps.selfPayers ?? []).some((p) => p.toLowerCase() === payer);
+  const base = {
+    id: String(ev.id),
+    usd: Number(ev.amountUnits) / 1e6,
+    feeUsd: Number(ev.simFeeUnits) / 1e6,
+    txHash: ev.txHash,
+    at: record.at,
+  };
+  const type: Activity["type"] =
+    ev.kind === KIND.AutoRefill ? "refill" : !self ? "gift_in" : record.newSim ? "esim" : "topup";
+  await addActivity(deps.store, wallet, { ...base, type, ...(self ? {} : { other: payer }) });
+  if (!self) await addActivity(deps.store, payer, { ...base, type: "gift_out", other: wallet });
+}
+
+async function deliver(
   ev: PaymentEvent,
   deps: { store: Store; supplier: Supplier; feeBps?: number; now?: () => Date },
 ): Promise<FulfilResult> {

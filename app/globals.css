@@ -190,10 +190,19 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
 
 /* ── the app ── */
 .appshell { min-height: 100svh; background: var(--paper); }
-.appbar { display: flex; align-items: center; justify-content: space-between; padding: 18px var(--pad); max-width: 600px; margin: 0 auto; }
+.appbar { display: flex; align-items: center; justify-content: space-between; padding: 18px var(--pad); max-width: 1500px; margin: 0 auto; }
 .appbar-logo { display: block; color: var(--indigo); }
+.appbar-right { display: flex; align-items: center; gap: 14px; }
 .chip { font-size: 16px; font-weight: 500; padding: 8px 14px; border-radius: 999px; background: var(--stone-lo); font-variant-numeric: tabular-nums; }
-.appmain { max-width: 600px; margin: 0 auto; padding: 4px var(--pad) 80px; display: grid; gap: 14px; }
+.linkbtn { font: inherit; font-size: 16px; color: var(--muted); background: none; border: 0; padding: 8px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.linkbtn:hover { color: var(--ink); }
+.appmain { max-width: 640px; margin: 0 auto; padding: 4px var(--pad) 80px; display: grid; gap: 14px; align-items: start; }
+.col { display: grid; gap: 14px; min-width: 0; }
+@media (min-width: 900px) {
+  .appmain { max-width: 1500px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; }
+  .col { gap: 24px; }
+  .col-side { position: sticky; top: 24px; }
+}
 
 .simcard {
   position: relative; overflow: hidden;
@@ -214,6 +223,35 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
 .simcard-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: #b9b6ae; font-size: 17px; }
 
 .panel { background: var(--paper-hi); border: 1px solid var(--stone); border-radius: 26px; padding: clamp(20px, 5vw, 28px); display: grid; gap: 18px; }
+
+.panel-title { font-size: 24px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-head select {
+  font: inherit; font-size: 17px; color: var(--ink); min-height: 44px; padding: 0 12px; max-width: 100%;
+  border: 1.5px solid var(--stone); border-radius: 999px; background: #fff;
+}
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.stats div { background: var(--paper-hi); border: 1px solid var(--stone); border-radius: 22px; padding: 18px 20px; display: grid; gap: 6px; }
+.stats span { color: var(--muted); font-size: 17px; }
+.stats strong { font-weight: 500; font-size: 26px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.setup { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; color: var(--muted); }
+.setup li::marker { color: var(--indigo); font-weight: 500; }
+.gets { font-size: 20px; font-weight: 500; color: var(--indigo); }
+.rate-big { font-size: clamp(44px, 9vw, 64px); font-weight: 500; line-height: 0.95; letter-spacing: -0.045em; color: var(--indigo); }
+.rate-big span { font-size: 19px; letter-spacing: 0; color: var(--ink); font-weight: 400; }
+.nets { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.nets li { display: grid; grid-template-columns: minmax(0, 9em) 1fr auto; gap: 14px; align-items: center; }
+.nets-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nets-bar { height: 10px; border-radius: 999px; background: var(--stone-lo); overflow: hidden; }
+.nets-bar i { display: block; height: 100%; border-radius: 999px; background: var(--indigo); }
+.nets-price { font-variant-numeric: tabular-nums; font-weight: 500; }
+.acts { list-style: none; margin: 0; padding: 0; }
+.acts li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--stone); }
+.acts li:first-child { border-top: 0; padding-top: 0; }
+.acts div { display: grid; gap: 2px; min-width: 0; }
+.acts strong { font-weight: 500; }
+.acts a { color: var(--muted); font-size: 16px; text-underline-offset: 3px; }
+.acts-amount { font-weight: 500; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .panel h1 { font-size: clamp(28px, 6.4vw, 36px); line-height: 1.06; letter-spacing: -0.03em; }
 .path { list-style: none; padding: 0; counter-reset: p; display: grid; gap: 12px; }
 .path li { counter-increment: p; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; color: var(--muted); }
@@ -260,7 +298,7 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
 .progress li.is-now { border-color: var(--indigo); color: var(--indigo); font-weight: 500; }
 .hint { min-height: 1.5em; color: var(--muted); }
 .note { background: var(--indigo-wash); border-radius: 18px; padding: 16px 18px; overflow-wrap: anywhere; }
-.recover { padding: 4px 6px; }
+.recover { padding-top: 6px; border-top: 1px solid var(--stone); }
 .recover summary { cursor: pointer; font-weight: 500; padding: 10px 0; }
 .recover .row { margin-top: 12px; }
 

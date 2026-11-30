@@ -1,4 +1,6 @@
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { isCountryCode } from "../../../lib/countries.ts";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { MAINNET } from "../../../lib/chain.ts";
 import { missing } from "../../../lib/server.ts";
@@ -7,8 +9,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const m = missing();
+  const geo = (await headers()).get("x-vercel-ip-country") ?? "";
   return NextResponse.json({
     ready: m.length === 0,
+    country: isCountryCode(geo) ? geo.toUpperCase() : null,
     missing: m,
     chain: { id: MAINNET.id, name: MAINNET.name, rpcUrl: MAINNET.rpcUrl, explorerUrl: MAINNET.explorerUrl },
     contracts: DEPLOYMENT,
