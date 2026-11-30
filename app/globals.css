@@ -214,7 +214,7 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
   padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
 }
 .side-logo, .side-out { display: none; }
-.side-nav { display: grid; grid-template-columns: repeat(6, 1fr); }
+.side-nav { display: grid; grid-template-columns: repeat(5, 1fr); }
 .side-nav button {
   font: inherit; font-size: 12px; font-weight: 500; color: var(--slate);
   display: grid; justify-items: center; gap: 3px; padding: 8px 2px;
@@ -561,3 +561,21 @@ body[data-theme="dark"] .cp-pop, body[data-theme="dark"] .modal-box { box-shadow
 @keyframes modal-fade { from { opacity: 0; } }
 @keyframes modal-up { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .modal, .modal-box { animation: none; } }
+
+.topbar-btns { display: flex; gap: 10px; }
+.tile span em { display: block; font-style: normal; font-weight: 400; font-size: 17px; opacity: 0.8; margin-top: 2px; }
+.warn { border-radius: 20px; padding: 16px 20px; background: #f7e3c4; color: #5a3a06; }
+.warn p { margin: 0; }
+.warn strong { font-weight: 500; }
+body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
+.state { font-weight: 500; padding: 6px 14px; border-radius: 999px; background: var(--stone-lo); color: var(--muted); }
+.state.is-on { background: var(--indigo-wash); color: var(--indigo-deep); }
+.paywith .panel-title { margin: 0; }
+
+/* landing: questions */
+.ask { display: grid; gap: 34px; }
+.ask .faq { display: grid; gap: 16px; }
+.ask .faq summary { font-size: clamp(20px, 2.4vw, 26px); }
+.ask .faq details p { font-size: 20px; }
+@media (min-width: 900px) { .ask { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 80px; align-items: start; } }
+@media (min-width: 900px) { .ask .faq summary { font-size: 34px; } .ask .faq details p { font-size: 27px; } }

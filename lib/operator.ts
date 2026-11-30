@@ -1,0 +1,56 @@
+// The auto top-up operator: a small hot wallet that can only ask VadoPay to pull
+// a refill a user has already agreed to. It can't move funds anywhere else.
+import { createWalletClient, http, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { erc20Abi, vadoPayAbi } from "./abi.ts";
+import { MAINNET } from "./chain.ts";
+import { DEPLOYMENT } from "./deployment.ts";
+import { paymentFromTx, publicClient } from "./onchain.ts";
+import type { RefillChain } from "./refill.ts";
+
+function account() {
+  const key = process.env.OPERATOR_PRIVATE_KEY?.trim();
+  if (!key) return null;
+  try {
+    return privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as Hex);
+  } catch {
+    return null;
+  }
+}
+
+export function operatorAddress(): `0x${string}` | null {
+  return account()?.address ?? null;
+}
+
+export function refillChain(): RefillChain | null {
+  const acct = account();
+  if (!acct) return null;
+  const pub = publicClient();
+  const rpc = process.env.RPC_URL ?? MAINNET.rpcUrl;
+  const chain = { id: MAINNET.id, name: MAINNET.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } } as const;
+  const wal = createWalletClient({ account: acct, chain, transport: http(rpc) });
+  const pay = { address: DEPLOYMENT.vadoPay, abi: vadoPayAbi } as const;
+  return {
+    async rule(wallet) {
+      const user = wallet as `0x${string}`;
+      const [r, room] = await Promise.all([
+        pub.readContract({ ...pay, functionName: "autoRefill", args: [user] }),
+        pub.readContract({ ...pay, functionName: "refillRoom", args: [user] }),
+      ]);
+      return { amountUnits: r[0], roomUnits: room };
+    },
+    async spendable(wallet) {
+      const user = wallet as `0x${string}`;
+      const [bal, allowance] = await Promise.all([
+        pub.readContract({ address: DEPLOYMENT.usdg, abi: erc20Abi, functionName: "balanceOf", args: [user] }),
+        pub.readContract({ address: DEPLOYMENT.usdg, abi: erc20Abi, functionName: "allowance", args: [user, DEPLOYMENT.vadoPay] }),
+      ]);
+      return bal < allowance ? bal : allowance;
+    },
+    async pull(wallet) {
+      const hash = await wal.writeContract({ ...pay, functionName: "pull", args: [wallet as `0x${string}`] });
+      await pub.waitForTransactionReceipt({ hash });
+      return paymentFromTx(hash);
+    },
+  };
+}

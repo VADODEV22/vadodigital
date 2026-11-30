@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isCountryCode } from "../../../lib/countries.ts";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { MAINNET } from "../../../lib/chain.ts";
+import { operatorAddress } from "../../../lib/operator.ts";
 import { missing } from "../../../lib/server.ts";
 
 export const dynamic = "force-dynamic";
@@ -16,5 +17,7 @@ export async function GET() {
     missing: m,
     chain: { id: MAINNET.id, name: MAINNET.name, rpcUrl: MAINNET.rpcUrl, explorerUrl: MAINNET.explorerUrl },
     contracts: DEPLOYMENT,
+    // auto top-up is offered once the operator wallet is configured
+    operator: operatorAddress(),
   });
 }

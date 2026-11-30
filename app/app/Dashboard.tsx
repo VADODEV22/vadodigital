@@ -31,6 +31,7 @@ interface Status {
   missing: string[];
   chain: { id: number; name: string; rpcUrl: string; explorerUrl: string };
   contracts: { usdg: Address; vadoPay: Address };
+  operator: Address | null;
 }
 interface Account {
   wallet: string;
@@ -131,6 +132,12 @@ export function Dashboard() {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [days, setDays] = useState(7);
   const [use, setUse] = useState<UseKey>("regular");
+  const [rule, setRule] = useState<{ amount: bigint; cap: bigint } | null>(null);
+  const [roles, setRoles] = useState<{ operator: Address; owner: Address } | null>(null);
+  const [autoAmt, setAutoAmt] = useState(5);
+  const [autoCap, setAutoCap] = useState(20);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoNote, setAutoNote] = useState<string | null>(null);
   const [payWith, setPayWith] = useState<"usdg" | "stock">("usdg");
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [stockAddr, setStockAddr] = useState<string>("");
@@ -233,6 +240,14 @@ export function Dashboard() {
     ]);
     setUsdg(bal);
     setFees({ sim, min });
+    const pay = { address: status.contracts.vadoPay, abi: vadoPayAbi } as const;
+    const [r, operator, owner] = await Promise.all([
+      c.pub.readContract({ ...pay, functionName: "autoRefill", args: [wallet] }),
+      c.pub.readContract({ ...pay, functionName: "operator" }),
+      c.pub.readContract({ ...pay, functionName: "owner" }),
+    ]);
+    setRule({ amount: r[0], cap: r[1] });
+    setRoles({ operator, owner });
   }, [clients, status, wallet]);
 
   const refreshAccount = useCallback(async () => {
@@ -391,6 +406,9 @@ export function Dashboard() {
     const c = clients();
     if (!c || !status || !wallet || !canPay) return;
     setNote(null);
+    const firstSim = mode === "self" && !hasSim;
+    // keep room for auto top-ups when re-approving, so a manual payment doesn't use it up
+    const reserve = rule && rule.amount > 0n ? rule.cap : 0n;
     try {
       let hash: `0x${string}`;
       if (viaStock) {
@@ -419,10 +437,10 @@ export function Dashboard() {
         const allowance = await c.pub.readContract({
           address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, status.contracts.vadoPay],
         });
-        if (allowance < totalUnits) {
+        if (allowance < totalUnits + reserve) {
           setStep("approve");
           const h = await c.wal.writeContract({
-            address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [status.contracts.vadoPay, totalUnits],
+            address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [status.contracts.vadoPay, totalUnits + reserve * 12n],
           });
           await c.pub.waitForTransactionReceipt({ hash: h });
         }
@@ -440,10 +458,80 @@ export function Dashboard() {
       const ok = await deliver(hash);
       await Promise.all([refreshAccount(), refreshChain()]);
       setStep(ok ? "done" : "idle");
+      // a brand new eSIM: go straight to installing it
+      if (ok && firstSim) setSheet("esim");
       if (ok && mode === "send") setNote(`Sent. ${short(to)} can open Vado and sign in to see it.`);
     } catch (e) {
       setStep("idle");
       setNote(explain(e));
+    }
+  }
+
+  const autoReady = Boolean(status?.operator && roles && roles.operator.toLowerCase() === status.operator.toLowerCase());
+  const autoOn = rule !== null && rule.amount > 0n;
+
+  async function saveRule() {
+    const c = clients();
+    if (!c || !status || !wallet) return;
+    const amount = parseUnits(String(autoAmt), 6);
+    const cap = parseUnits(String(Math.max(autoCap, autoAmt)), 6);
+    setAutoBusy(true);
+    try {
+      const allowance = await c.pub.readContract({
+        address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, status.contracts.vadoPay],
+      });
+      if (allowance < cap * 12n) {
+        setAutoNote("Approve the spending limit in your wallet.");
+        const h = await c.wal.writeContract({
+          address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [status.contracts.vadoPay, cap * 12n],
+        });
+        await c.pub.waitForTransactionReceipt({ hash: h });
+      }
+      setAutoNote("Confirm the rule in your wallet.");
+      const h = await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "setAutoRefill", args: [amount, cap] });
+      await c.pub.waitForTransactionReceipt({ hash: h });
+      await fetch("/api/autorefill", { method: "POST" }).catch(() => {});
+      await Promise.all([refreshChain(), refreshAccount()]);
+      setAutoNote("Auto top-up is on.");
+    } catch (e) {
+      setAutoNote(explain(e));
+    } finally {
+      setAutoBusy(false);
+    }
+  }
+
+  async function cancelRule() {
+    const c = clients();
+    if (!c || !status) return;
+    setAutoBusy(true);
+    setAutoNote("Confirm in your wallet.");
+    try {
+      const h = await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "cancelAutoRefill" });
+      await c.pub.waitForTransactionReceipt({ hash: h });
+      await fetch("/api/autorefill", { method: "POST" }).catch(() => {});
+      await refreshChain();
+      setAutoNote("Auto top-up is off.");
+    } catch (e) {
+      setAutoNote(explain(e));
+    } finally {
+      setAutoBusy(false);
+    }
+  }
+
+  // owner only: point the contract at the server's operator wallet
+  async function switchOnAuto() {
+    const c = clients();
+    if (!c || !status?.operator) return;
+    setAutoBusy(true);
+    try {
+      const h = await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "setOperator", args: [status.operator] });
+      await c.pub.waitForTransactionReceipt({ hash: h });
+      await refreshChain();
+      setAutoNote("Auto top-up is now available to everyone.");
+    } catch (e) {
+      setAutoNote(explain(e));
+    } finally {
+      setAutoBusy(false);
     }
   }
 
@@ -500,7 +588,6 @@ export function Dashboard() {
     { id: "send", label: "Send data", icon: "M21 3L10 14m11-11l-7 18-4-7-7-4z" },
     { id: "esim", label: "My eSIM", icon: "M8 3h6l5 5v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm1 9h6v5H9z" },
     { id: "activity", label: "Activity", icon: "M4 6h16M4 12h16M4 18h10" },
-    { id: "help", label: "Help", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm-2.5-11.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7m0 3h.01" },
   ];
   const Icon = ({ d }: { d: string }) => (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -520,6 +607,7 @@ export function Dashboard() {
         ))}
       </nav>
       <div className="side-foot">
+        <button className="side-out" onClick={() => go("help")}>Help</button>
         <button className="side-out" onClick={toggleDark}>{dark ? "Light mode" : "Dark mode"}</button>
         {signedIn && <button className="side-out" onClick={signOut}>Sign out</button>}
       </div>
@@ -596,6 +684,57 @@ export function Dashboard() {
     </section>
   );
 
+  const low = hasSim && balance !== null && balance <= 1.2;
+
+  const auto = autoReady ? (
+    <section className="panel">
+      <div className="paywith">
+        <h2 className="panel-title">Auto top-up</h2>
+        <span className={`state${autoOn ? " is-on" : ""}`}>{autoOn ? "On" : "Off"}</span>
+      </div>
+      {autoOn && rule ? (
+        <>
+          <p className="muted">
+            Adds {usd(Number(formatUnits(rule.amount, 6)))} from this wallet whenever your balance drops to about $1.
+            Never more than {usd(Number(formatUnits(rule.cap, 6)))} in 30 days.
+          </p>
+          <button className="btn btn-ghost" onClick={cancelRule} disabled={autoBusy}>Turn off</button>
+        </>
+      ) : (
+        <>
+          <p className="muted">
+            Never run out mid-trip. When your balance drops to about $1, Vado adds more in USDG from this wallet. You set the limit, and you can turn it off any time.
+          </p>
+          <div className="paywith">
+            <span>Add each time</span>
+            <div className="seg" role="group" aria-label="Amount to add each time">
+              {[5, 10, 20].map((n) => (
+                <button key={n} className={autoAmt === n ? "is-on" : ""} aria-pressed={autoAmt === n} onClick={() => { setAutoAmt(n); setAutoCap((cap) => Math.max(cap, n)); }}>${n}</button>
+              ))}
+            </div>
+          </div>
+          <div className="paywith">
+            <span>Most in 30 days</span>
+            <div className="seg" role="group" aria-label="Most to add in 30 days">
+              {[20, 50, 100].map((n) => (
+                <button key={n} className={autoCap === n ? "is-on" : ""} aria-pressed={autoCap === n} onClick={() => setAutoCap(n)}>${n}</button>
+              ))}
+            </div>
+          </div>
+          <button className="btn btn-primary btn-wide" onClick={saveRule} disabled={autoBusy}>{autoBusy ? "Working…" : "Turn on auto top-up"}</button>
+        </>
+      )}
+      {autoNote && <p className="hint" role="status">{autoNote}</p>}
+    </section>
+  ) : status?.operator && roles && wallet && roles.owner.toLowerCase() === wallet.toLowerCase() ? (
+    <section className="panel">
+      <h2 className="panel-title">Auto top-up is ready to switch on</h2>
+      <p className="muted">Only you see this, as the owner. One confirmation lets the server's operator wallet run top-ups that users have agreed to. It can't move funds anywhere else.</p>
+      <button className="btn btn-primary btn-wide" onClick={switchOnAuto} disabled={autoBusy}>{autoBusy ? "Working…" : "Switch on auto top-up"}</button>
+      {autoNote && <p className="hint" role="status">{autoNote}</p>}
+    </section>
+  ) : null;
+
   const overview = (
     <div className="ov">
       <div className="ov-main">
@@ -606,7 +745,7 @@ export function Dashboard() {
         </header>
         <p className="muted ov-sub">Tap a country on the map to see what data costs there.</p>
         <WorldMap prices={prices} selected={country} onSelect={setCountry} tone={dark ? "night" : "light"} />
-        <div className="ov-charts">
+        {hasSim && <div className="ov-charts">
           <section className="panel">
             <h2 className="panel-title">Data used per day</h2>
             <UsageBars days={account?.usage ?? []} />
@@ -615,17 +754,32 @@ export function Dashboard() {
             <h2 className="panel-title">How far {usd(reachDollars)} goes</h2>
             <ReachBars items={reach} />
           </section>
-        </div>
+        </div>}
       </div>
       <div className="ov-side">
-        <div className="tile tile-indigo">
-          <span>Data balance</span>
-          <strong>{hasSim ? (balance === null ? "…" : usd(balance)) : "$0.00"}</strong>
-        </div>
-        <div className="tile tile-stone">
-          <span>Used so far</span>
-          <strong>{account?.usedUsd == null ? "$0.00" : usd(account.usedUsd)}</strong>
-        </div>
+        {low && (
+          <div className="warn" role="status">
+            <p>
+              <strong>You're almost out.</strong>{" "}
+              {autoOn && autoReady ? `Auto top-up will add ${usd(Number(formatUnits(rule!.amount, 6)))} shortly.` : `${usd(balance ?? 0)} left${cheapest ? `, about ${gbText(gbFor(balance ?? 0))} GB in ${place}` : ""}.`}
+            </p>
+          </div>
+        )}
+        {hasSim && (
+          <>
+            <div className="tile tile-indigo">
+              <span>
+                Data balance
+                {balance !== null && cheapest && <em>about {gbText(gbFor(balance))} GB in {place}</em>}
+              </span>
+              <strong>{balance === null ? "…" : usd(balance)}</strong>
+            </div>
+            <div className="tile tile-stone">
+              <span>Used so far</span>
+              <strong>{account?.usedUsd == null ? "$0.00" : usd(account.usedUsd)}</strong>
+            </div>
+          </>
+        )}
         {stage !== "in" ? start : (
           <button className="btn btn-primary btn-wide" onClick={() => go("load")}>{hasSim ? "Top up" : "Get your eSIM"}</button>
         )}
@@ -901,7 +1055,10 @@ export function Dashboard() {
       <main className="dash-main">
         <div className="topbar">
           <a href="/" aria-label="Vado home"><SimMark size={30} /></a>
-          <button onClick={toggleDark} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}><Icon d={themeIcon} /></button>
+          <span className="topbar-btns">
+            <button onClick={() => go("help")} aria-label="Help"><Icon d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm-2.5-11.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7m0 3h.01" /></button>
+            <button onClick={toggleDark} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}><Icon d={themeIcon} /></button>
+          </span>
         </div>
         {note && !sheet && <p className="note" role="status">{note}</p>}
         {view === "overview" || isSheet(view) ? overview : (
@@ -930,6 +1087,7 @@ export function Dashboard() {
               <>
                 {sheet !== "esim" && card}
                 {sheet !== "esim" && load}
+                {sheet === "load" && hasSim && auto}
                 {sheet === "esim" && esim}
               </>
             )}

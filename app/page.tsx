@@ -78,6 +78,34 @@ export default async function Home() {
           </div>
         </section>
 
+        <section className="band band-stone">
+          <div className="wrap ask">
+            <h2>Before you buy</h2>
+            <div className="faq">
+              <details open>
+                <summary>Is my balance data or money?</summary>
+                <p>Money. You load dollars, and data is charged per megabyte at the price of the country and network you're on. $10 is about 4.6 GB on the cheapest networks in Nigeria. The app shows your balance in GB for wherever you are.</p>
+              </details>
+              <details>
+                <summary>Do I need to turn on Data Roaming?</summary>
+                <p>Yes, for the Vado line only. Your eSIM connects through local networks in every country, including your own, so it needs roaming on to work. It costs nothing extra. The price you see is the full price.</p>
+              </details>
+              <details>
+                <summary>What network name will my phone show?</summary>
+                <p>The local network you're connected to, like Airtel or Vodafone. Vado doesn't appear as a carrier name.</p>
+              </details>
+              <details>
+                <summary>Does my balance expire?</summary>
+                <p>No. What you don't use stays in your account for the next trip.</p>
+              </details>
+              <details>
+                <summary>What do I need to get started?</summary>
+                <p>A phone that supports eSIM and isn't locked to a carrier, and a crypto wallet with USDG on Robinhood Chain. You can also pay with a Robinhood stock token.</p>
+              </details>
+            </div>
+          </div>
+        </section>
+
         <section className="cta">
           <div className="wrap cta-in">
             <p className="cta-line">One eSIM. One balance. Every trip after this one.</p>

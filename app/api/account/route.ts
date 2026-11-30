@@ -2,6 +2,10 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getActivity, getSim, keys } from "../../../lib/fulfil.ts";
 import { DEFAULT_FEE_BPS } from "../../../lib/pricing.ts";
+import { DEPLOYMENT } from "../../../lib/deployment.ts";
+import { refillChain } from "../../../lib/operator.ts";
+import { needsRefill } from "../../../lib/pricing.ts";
+import { checkOne, listed } from "../../../lib/refill.ts";
 import { deps } from "../../../lib/server.ts";
 import { COOKIE, readToken } from "../../../lib/session.ts";
 import { dailyUse, recordUsage, type UsagePoint } from "../../../lib/usage.ts";
@@ -24,7 +28,7 @@ export async function GET() {
 
   const sim = await getSim(d.store, wallet);
   const heldCents = Number((await d.store.get(keys.credit(wallet))) ?? "0");
-  const activity = await getActivity(d.store, wallet);
+  let activity = await getActivity(d.store, wallet);
   if (!sim) return NextResponse.json({ wallet, sim: null, heldUsd: shown(heldCents / 100), activity });
 
   let balanceUsd: number | null = null;
@@ -32,7 +36,15 @@ export async function GET() {
   const usageKey = `usage:${wallet}`;
   let points = JSON.parse((await d.store.get(usageKey)) ?? "[]") as UsagePoint[];
   try {
-    const live = await d.supplier.getSim(sim.iccid);
+    let live = await d.supplier.getSim(sim.iccid);
+    // running low with auto top-up on: top up now instead of waiting for the next scheduled check
+    if (needsRefill(live.balanceUsd) && (await listed(d.store)).includes(wallet)) {
+      const chain = refillChain();
+      if (chain && (await checkOne(wallet, { ...d, chain, selfPayers: [DEPLOYMENT.vadoZap] }).catch(() => null)) === "refilled") {
+        live = await d.supplier.getSim(sim.iccid);
+        activity = await getActivity(d.store, wallet);
+      }
+    }
     balanceUsd = shown(live.balanceUsd);
     usedUsd = live.chargedUsd === null ? null : shown(live.chargedUsd);
     if (live.chargedUsd !== null) {
