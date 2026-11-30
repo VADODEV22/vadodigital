@@ -75,6 +75,19 @@ jobs:
         run: |
           [ -n "$DEPLOYER_PRIVATE_KEY" ] || { echo "Add the DEPLOYER_PRIVATE_KEY secret first."; exit 1; }
           [ "$(cast chain-id --rpc-url "$RPC_URL")" = "4663" ] || { echo "RPC is not Robinhood Chain mainnet."; exit 1; }
+          DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
+          BAL=$(cast balance "$DEPLOYER" --rpc-url "$RPC_URL")
+          echo "Deployer wallet: $DEPLOYER"
+          echo "Its ETH on Robinhood Chain: $(cast from-wei "$BAL") ETH"
+          {
+            echo "### Deployer wallet"
+            echo "\`$DEPLOYER\` holds $(cast from-wei "$BAL") ETH on Robinhood Chain."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(echo "$BAL < 300000000000000" | bc)" = "1" ]; then
+            echo "Not enough gas. Send at least 0.001 ETH on Robinhood Chain to $DEPLOYER and run this again."
+            echo "**Not enough gas.** Send at least 0.001 ETH on Robinhood Chain to \`$DEPLOYER\`, then run this again." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast --slow --private-key "$DEPLOYER_PRIVATE_KEY"
           cat deployments/4663.json
 
