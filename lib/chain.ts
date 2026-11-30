@@ -30,6 +30,7 @@ export const USDG_DECIMALS = 6;
 
 // Uniswap on Robinhood Chain, from Uniswap's own deployment list.
 export const UNISWAP = {
+  quoterV2: "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7",
   swapRouter02: "0xCaf681a66D020601342297493863E78C959E5cb2",
   universalRouter: "0x8876789976dEcBfCbBbe364623C63652db8C0904",
   permit2: "0x000000000022D473030F116dDEE9F6B43aC78BA3",

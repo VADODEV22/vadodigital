@@ -8,6 +8,8 @@ import {
 import { erc20Abi, vadoPayAbi } from "../../lib/abi.ts";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
+import { DEPLOYMENT } from "../../lib/deployment.ts";
+import { quoteStock, vadoZapAbi, withSlippage, zapOrder, ZapAction, type StockQuote } from "../../lib/zap.ts";
 import { signInMessage } from "../../lib/signin.ts";
 import { ReachBars, UsageBars } from "../components/Charts.tsx";
 import { CountryPicker } from "../components/CountryPicker.tsx";
@@ -65,8 +67,17 @@ function provider(): EIP1193Provider | null {
 function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
   if (/user rejected|denied|rejected the request/i.test(m)) return "You cancelled that in your wallet. Nothing was charged.";
+  if (/no route/i.test(m)) return "There's no market to swap that stock to USDG right now. Pay with USDG instead.";
+  if (/TooLittleUsdg|Too much requested|STF|amountInMaximum/i.test(m)) return "The price moved while you were paying. Nothing was charged. Try again.";
   if (/insufficient funds/i.test(m)) return "Your wallet needs a little ETH on Robinhood Chain to pay the network fee.";
   return "That didn't go through. Nothing was charged unless your wallet shows a confirmed payment.";
+}
+
+interface Holding { address: Address; name: string; symbol: string; decimals: number; balance: string }
+
+function tokenText(units: bigint, decimals: number): string {
+  const n = Number(formatUnits(units, decimals));
+  return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(3) : n.toPrecision(3);
 }
 
 export function Dashboard() {
@@ -92,6 +103,11 @@ export function Dashboard() {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [days, setDays] = useState(7);
   const [use, setUse] = useState<UseKey>("regular");
+  const [payWith, setPayWith] = useState<"usdg" | "stock">("usdg");
+  const [holdings, setHoldings] = useState<Holding[] | null>(null);
+  const [stockAddr, setStockAddr] = useState<string>("");
+  const [stockQuote, setStockQuote] = useState<StockQuote | null>(null);
+  const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ok" | "none">("idle");
 
   useEffect(() => {
     setHasWallet(provider() !== null);
@@ -288,35 +304,101 @@ export function Dashboard() {
       return 0n;
     }
   })();
-  const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : cover ? fees.sim : 0n) : 0n;
+  const viaStock = payWith === "stock";
+  // the stock route can't add someone else's eSIM fee, so that stays a USDG-only option
+  const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : cover && !viaStock ? fees.sim : 0n) : 0n;
   const totalUnits = amountUnits + feeUnits;
   const tooSmall = fees !== null && amountUnits < fees.min;
-  const tooPoor = usdg !== null && totalUnits > usdg;
+  const stock = viaStock ? holdings?.find((h) => h.address === stockAddr) ?? null : null;
+  const stockMax = stockQuote ? withSlippage(stockQuote.amountIn) : null;
+  const tooPoor = viaStock
+    ? Boolean(stock && stockMax !== null && stockMax > BigInt(stock.balance))
+    : usdg !== null && totalUnits > usdg;
   const badTo = mode === "send" && !isAddress(to);
   const busy = step !== "idle" && step !== "done";
-  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && amountUnits > 0n;
+  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && amountUnits > 0n
+    && (!viaStock || (stock !== null && stockQuote !== null));
+
+  // stock tokens in this wallet, looked up when they choose to pay that way
+  useEffect(() => {
+    if (!viaStock || !wallet) return;
+    let off = false;
+    setHoldings(null);
+    fetch(`/api/holdings?wallet=${wallet}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("holdings"))))
+      .then((j: { tokens: Holding[] }) => {
+        if (off) return;
+        setHoldings(j.tokens);
+        setStockAddr((cur) => (j.tokens.some((t) => t.address === cur) ? cur : j.tokens[0]?.address ?? ""));
+      })
+      .catch(() => { if (!off) setHoldings([]); });
+    return () => { off = true; };
+  }, [viaStock, wallet]);
+
+  // how much of the stock the payment would take, at today's pool price
+  const stockAddress = stock?.address;
+  const usdgAddress = status?.contracts.usdg;
+  useEffect(() => {
+    setStockQuote(null);
+    setQuoteState("idle");
+    const c = clients();
+    if (!stockAddress || !usdgAddress || !c || totalUnits === 0n) return;
+    let off = false;
+    setQuoteState("loading");
+    const t = setTimeout(() => {
+      quoteStock(c.pub, stockAddress, usdgAddress, totalUnits)
+        .then((q) => { if (!off) { setStockQuote(q); setQuoteState(q ? "ok" : "none"); } })
+        .catch(() => { if (!off) setQuoteState("none"); });
+    }, 500);
+    return () => { off = true; clearTimeout(t); };
+  }, [stockAddress, usdgAddress, totalUnits, clients]);
 
   async function pay() {
     const c = clients();
     if (!c || !status || !wallet || !canPay) return;
     setNote(null);
     try {
-      const allowance = await c.pub.readContract({
-        address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, status.contracts.vadoPay],
-      });
-      if (allowance < totalUnits) {
-        setStep("approve");
-        const h = await c.wal.writeContract({
-          address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [status.contracts.vadoPay, totalUnits],
+      let hash: `0x${string}`;
+      if (viaStock) {
+        if (!stock) return;
+        // price it again at the moment of paying
+        const q = await quoteStock(c.pub, stock.address, status.contracts.usdg, totalUnits);
+        if (!q) throw new Error("no route");
+        const order = zapOrder({
+          quote: q, tokenIn: stock.address, usdg: status.contracts.usdg, zap: DEPLOYMENT.vadoZap, usdgOut: totalUnits,
+          action: mode === "self" && !hasSim ? ZapAction.BuySim : ZapAction.TopUp,
+          recipient: mode === "send" ? (to as Address) : wallet,
         });
-        await c.pub.waitForTransactionReceipt({ hash: h });
+        const allowance = await c.pub.readContract({
+          address: stock.address, abi: erc20Abi, functionName: "allowance", args: [wallet, DEPLOYMENT.vadoZap],
+        });
+        if (allowance < order.amountIn) {
+          setStep("approve");
+          const h = await c.wal.writeContract({
+            address: stock.address, abi: erc20Abi, functionName: "approve", args: [DEPLOYMENT.vadoZap, order.amountIn],
+          });
+          await c.pub.waitForTransactionReceipt({ hash: h });
+        }
+        setStep("pay");
+        hash = await c.wal.writeContract({ address: DEPLOYMENT.vadoZap, abi: vadoZapAbi, functionName: "zap", args: [order] });
+      } else {
+        const allowance = await c.pub.readContract({
+          address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, status.contracts.vadoPay],
+        });
+        if (allowance < totalUnits) {
+          setStep("approve");
+          const h = await c.wal.writeContract({
+            address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [status.contracts.vadoPay, totalUnits],
+          });
+          await c.pub.waitForTransactionReceipt({ hash: h });
+        }
+        setStep("pay");
+        hash = mode === "send"
+          ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [to as Address, amountUnits, cover] })
+          : hasSim
+            ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUp", args: [amountUnits] })
+            : await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "buySim", args: [amountUnits] });
       }
-      setStep("pay");
-      const hash = mode === "send"
-        ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [to as Address, amountUnits, cover] })
-        : hasSim
-          ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUp", args: [amountUnits] })
-          : await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "buySim", args: [amountUnits] });
       const receipt = await c.pub.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("payment reverted");
 
@@ -372,7 +454,7 @@ export function Dashboard() {
 
   const stepText: Record<Step, string> = {
     idle: "", done: "",
-    approve: "Approve USDG in your wallet.",
+    approve: `Approve ${stock ? stock.symbol : "USDG"} in your wallet.`,
     pay: "Confirm the payment in your wallet.",
     deliver: "Payment received. Setting up your data.",
   };
@@ -537,10 +619,14 @@ export function Dashboard() {
             <span>Their wallet address</span>
             <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="0x…" spellCheck={false} autoCapitalize="off" />
           </label>
-          <label className="check">
-            <input type="checkbox" checked={cover} onChange={(e) => setCover(e.target.checked)} />
-            <span>Pay for their eSIM too, in case they don't have one</span>
-          </label>
+          {viaStock ? (
+            <p className="muted">Paying with a stock covers their data only. To pay for their eSIM too, pay with USDG.</p>
+          ) : (
+            <label className="check">
+              <input type="checkbox" checked={cover} onChange={(e) => setCover(e.target.checked)} />
+              <span>Pay for their eSIM too, in case they don't have one</span>
+            </label>
+          )}
         </>
       )}
 
@@ -603,11 +689,42 @@ export function Dashboard() {
         )}
       </details>
 
+      <div className="paywith">
+        <span>Pay with</span>
+        <div className="seg" role="group" aria-label="Pay with">
+          <button className={!viaStock ? "is-on" : ""} aria-pressed={!viaStock} onClick={() => setPayWith("usdg")}>USDG</button>
+          <button className={viaStock ? "is-on" : ""} aria-pressed={viaStock} onClick={() => setPayWith("stock")}>Stocks</button>
+        </div>
+      </div>
+      {viaStock && (
+        holdings === null ? <p className="muted">Looking for stock tokens in your wallet…</p>
+        : holdings.length === 0 ? <p className="muted">There are no stock tokens in this wallet. Pay with USDG, or move some stock tokens here first.</p>
+        : (
+          <div className="stocks" role="group" aria-label="Stock to pay with">
+            {holdings.map((h) => (
+              <button key={h.address} className={h.address === stockAddr ? "is-on" : ""} aria-pressed={h.address === stockAddr} onClick={() => setStockAddr(h.address)}>
+                <strong>{h.symbol}</strong>
+                <span>{tokenText(BigInt(h.balance), h.decimals)} held</span>
+              </button>
+            ))}
+          </div>
+        )
+      )}
+
       <dl className="sum">
         <div><dt>Data balance</dt><dd>{usd(payDollars)}</dd></div>
         {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
-        <div className="sum-total"><dt>You pay</dt><dd>{Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG</dd></div>
+        <div className="sum-total"><dt>You pay</dt><dd>
+          {!viaStock ? `${Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG`
+            : stock && stockQuote ? `about ${tokenText(stockQuote.amountIn, stock.decimals)} ${stock.symbol}`
+            : quoteState === "loading" ? "Getting the price…" : "…"}
+        </dd></div>
       </dl>
+      {viaStock && stock && stockQuote && (
+        <p className="muted">
+          Worth {usd(Number(formatUnits(totalUnits, 6)))}. It's swapped to USDG on Uniswap as you pay, and any {stock.symbol} it doesn't need stays in your wallet.
+        </p>
+      )}
 
       {busy && (
         <ol className="progress" aria-label="Payment progress">
@@ -625,7 +742,8 @@ export function Dashboard() {
         {busy ? stepText[step]
           : !status?.ready ? `Buying isn't open yet. Still to set up: ${status?.missing.join(", ") ?? "…"}.`
           : tooSmall && fees ? `The smallest amount is ${usd(Number(formatUnits(fees.min, 6)))}.`
-          : tooPoor ? "You don't have enough USDG in this wallet."
+          : viaStock && stock && quoteState === "none" ? `There's no market to swap ${stock.symbol} to USDG right now. Pick another stock or pay with USDG.`
+          : tooPoor ? `You don't have enough ${stock ? stock.symbol : "USDG"} in this wallet.`
           : badTo ? "Enter the wallet address to send to."
           : step === "done" ? "Done. Your balance is updated."
           : ""}
@@ -645,9 +763,14 @@ export function Dashboard() {
         // eslint-disable-next-line @next/next/no-img-element
         <img className="qr" src={account.sim.qr} alt="QR code to install your Vado eSIM" />
       )}
+      <div className="callout">
+        <strong>Turn on Data Roaming for this line</strong>
+        <p>Your Vado eSIM connects through local networks everywhere, including at home, so it only works with Data Roaming on. It costs nothing extra. The price you see here is the full price.</p>
+      </div>
       <ol className="setup">
         <li>Install it, and name the line Vado when your phone asks.</li>
-        <li>Turn on Data Roaming for the Vado line.</li>
+        <li>In Settings, open Mobile Data, tap the Vado line and turn on Data Roaming.</li>
+        <li>Set Mobile Data to the Vado line. Leave roaming off on your normal SIM.</li>
         <li>
           {spread && cheapest
             ? `In ${place}, choose ${cheapest.operator} in network settings. It costs the least.`

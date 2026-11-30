@@ -81,7 +81,7 @@ a { color: inherit; }
   color: var(--paper);
   overflow: hidden;
   display: grid; align-content: space-between; gap: 28px;
-  min-height: 100svh;
+  min-height: calc(100svh / 0.8);
   padding: calc(70px + clamp(24px, 6vw, 56px)) 0 clamp(18px, 3vw, 36px);
 }
 .hero-top { padding: 0 var(--pad); display: grid; gap: 22px; }
@@ -106,6 +106,9 @@ h1 span { display: block; }
 .map-readout { color: var(--paper); font-size: 20px; font-weight: 500; }
 .map.map-bare .map-foot { padding: 0 clamp(12px, 2vw, 32px); }
 .map.map-bare .map-view { border-radius: 0; display: grid; align-items: center; aspect-ratio: 1 / 1; }
+
+/* Phones draw the site at 80%. */
+body { zoom: 0.8; }
 
 /* On computers the whole site is drawn at 70% so it feels lighter.
    Sizes that are divided by 0.7 below are ones that should stay as they were. */
@@ -200,8 +203,8 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
 .foot a { font-weight: 500; text-underline-offset: 4px; }
 
 /* ── the app ── */
-.appshell { min-height: 100svh; background: var(--paper); }
-.dash { display: grid; min-height: 100svh; }
+.appshell { min-height: calc(100svh / 0.8); background: var(--paper); }
+.dash { display: grid; min-height: calc(100svh / 0.8); }
 .dash-main { min-width: 0; padding: 22px var(--pad) 110px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
 
 /* sidebar: a bottom bar on phones, a column on computers */
@@ -491,3 +494,21 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
   .nav, .map-layer { transition: none; }
   .map-pin::before, .map-pin::after { animation: none; opacity: 0.5; transform: scale(0.6); }
 }
+
+/* pay with a stock */
+.paywith { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.paywith > span { color: var(--muted); }
+.paywith .seg { flex: 0 1 260px; }
+.stocks { display: flex; flex-wrap: wrap; gap: 8px; }
+.stocks button {
+  font: inherit; display: grid; gap: 2px; text-align: left; padding: 10px 16px; border-radius: 16px; cursor: pointer;
+  background: var(--paper); border: 1px solid var(--stone); color: var(--ink);
+}
+.stocks button strong { font-weight: 500; }
+.stocks button span { color: var(--muted); font-size: 0.85em; font-variant-numeric: tabular-nums; }
+.stocks button:hover { border-color: var(--indigo); }
+.stocks button.is-on { background: var(--graphite); border-color: var(--graphite); color: var(--paper); }
+.stocks button.is-on span { color: var(--stone); }
+.callout { padding: 18px 20px; border-radius: 18px; background: var(--indigo-wash); color: var(--indigo-deep); display: grid; gap: 6px; }
+.callout strong { font-weight: 500; font-size: 1.1em; }
+.callout p { margin: 0; }
