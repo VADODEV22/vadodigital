@@ -85,28 +85,33 @@ a { color: inherit; }
 }
 .globe { display: block; width: 100%; touch-action: pan-y; cursor: grab; }
 .globe:active { cursor: grabbing; }
-.hero-copy { position: relative; z-index: 2; padding: 104px var(--pad) 0; pointer-events: none; }
+.hero-copy { position: relative; z-index: 2; padding: calc(70px + clamp(28px, 7vw, 64px)) var(--pad) 0; pointer-events: none; }
 .hero-copy a { pointer-events: auto; }
-.hero .globe { order: 2; flex: 1; min-height: 78vw; margin-top: -6vw; }
+.hero .globe { order: 2; flex: 1; min-height: 78vw; margin-top: -4vw; }
 h1 {
   font-weight: 500;
-  font-size: clamp(42px, 11.6vw, 92px);
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-size: clamp(40px, 11.5vw, 84px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
 }
 h1 span { display: block; }
-.h1-soft { color: var(--indigo-soft); }
-.lede { margin-top: 22px; max-width: 28em; font-size: clamp(18px, 1.5vw, 21px); color: #c9c6be; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.h1-soft { color: #b9c2ff; }
+.lede { margin-top: 22px; max-width: 30em; font-size: clamp(18px, 2.2vw, 21px); color: #e6e9ff; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 
+/* On computers the whole site is drawn at 70% so it feels lighter.
+   Sizes that are divided by 0.7 below are ones that should stay as they were. */
 @media (min-width: 900px) {
-  .hero { display: block; height: 100svh; min-height: 640px; max-height: 980px; }
+  body { zoom: 0.7; }
+  .wrap { max-width: 1560px; }
+  .appshell { min-height: calc(100svh / 0.7); }
+  .hero { display: block; height: calc(100svh / 0.7); min-height: 820px; max-height: 1400px; }
   .hero .globe { position: absolute; inset: 0; height: 100%; min-height: 0; margin: 0; }
-  .hero-copy {
-    position: absolute; left: 0; top: 50%; transform: translateY(-46%);
-    width: min(42%, 600px); padding: 0 0 0 var(--pad);
-  }
-  h1 { font-size: clamp(52px, 5.4vw, 92px); }
+  .hero-copy { position: absolute; left: 0; top: 0; width: 46%; padding: 190px 0 0 var(--pad); }
+  h1 { font-size: clamp(63px, 6.43vw, 108px); }
+  .lede { font-size: 30px; max-width: 26em; margin-top: 30px; }
+  .hero-actions { margin-top: 40px; gap: 16px; }
+  .hero-actions .btn { min-height: 72px; padding: 0 34px; font-size: 24px; }
 }
 
 /* ── sections ── */

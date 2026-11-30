@@ -95,9 +95,9 @@ export function Globe() {
 
       // where the globe sits: big and cropped by the bottom edge
       const wide = w >= 900;
-      const R = (wide ? Math.min(h * 0.74, w * 0.36) : Math.min(w * 0.6, h * 0.78)) * (0.95 + 0.05 * ease);
-      const cx = wide ? w * 0.75 : w / 2;
-      const cy = wide ? h * 0.62 + R * 0.28 : h * 0.34 + R * 0.72;
+      const R = (wide ? Math.min(h * 0.58, w * 0.29) : Math.min(w * 0.5, h * 0.66)) * (0.95 + 0.05 * ease);
+      const cx = wide ? w * 0.74 : w / 2;
+      const cy = wide ? h * 0.56 + R * 0.12 : h * 0.4 + R * 0.5;
 
       const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw);
       const rot = (x: number, y: number, z: number): Vec => {
