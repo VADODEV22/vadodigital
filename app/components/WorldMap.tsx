@@ -25,14 +25,15 @@ export function WorldMap({ prices, selected, onSelect, tone = "light", bare = fa
   selected: string;
   onSelect: (code: string) => void;
   /** dark is for the landing hero, light for the dashboard */
-  tone?: "light" | "dark";
+  /** "night" is the dark dashboard: dark dots, but the card follows the page colours */
+  tone?: "light" | "dark" | "night";
   /** no card around it and no zoom buttons */
   bare?: boolean;
   startZoom?: number;
   /** extra content for the footer row, next to the colour key */
   children?: React.ReactNode;
 }) {
-  const COLORS = TONES[tone];
+  const COLORS = TONES[tone === "night" ? "dark" : tone];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [land, setLand] = useState<Land | null>(null);
   const [hover, setHover] = useState<{ code: string; x: number; y: number } | null>(null);
@@ -120,7 +121,7 @@ export function WorldMap({ prices, selected, onSelect, tone = "light", bare = fa
     : undefined;
 
   return (
-    <div className={`map map-${tone}${bare ? " map-bare" : ""}`}>
+    <div className={`map map-${tone === "night" ? "light" : tone}${bare ? " map-bare" : ""}`}>
       <div className="map-view">
         <div className="map-layer" style={transform}>
           <canvas

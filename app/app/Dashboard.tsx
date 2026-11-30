@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createPublicClient, createWalletClient, custom, defineChain, formatUnits, isAddress, parseUnits,
   type Address, type EIP1193Provider, type Hex,
@@ -42,6 +42,8 @@ interface Account {
   usage?: { d: string; usd: number }[];
 }
 type View = "overview" | "load" | "send" | "esim" | "activity" | "help";
+type Sheet = "load" | "send" | "esim";
+const isSheet = (v: View): v is Sheet => v === "load" || v === "send" || v === "esim";
 type Step = "idle" | "approve" | "pay" | "deliver" | "done";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -100,6 +102,32 @@ export function Dashboard() {
   const [quote, setQuote] = useState<PublicQuote | null>(null);
   const [quoteNote, setQuoteNote] = useState<string | null>(null);
   const [view, setView] = useState<View>("overview");
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [dark, setDark] = useState(false);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+
+  // remember the colour theme on this device
+  useEffect(() => {
+    try { if (localStorage.getItem("vado-theme") === "dark") setDark(true); } catch { /* storage can be blocked */ }
+  }, []);
+  useEffect(() => {
+    document.body.dataset.theme = dark ? "dark" : "light";
+    return () => { delete document.body.dataset.theme; };
+  }, [dark]);
+  const toggleDark = () => setDark((d) => {
+    try { localStorage.setItem("vado-theme", d ? "light" : "dark"); } catch { /* fine */ }
+    return !d;
+  });
+
+  // a sheet is open: lock the page behind it, close on Escape
+  useEffect(() => {
+    if (!sheet) return;
+    document.body.style.overflow = "hidden";
+    closeBtn.current?.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(null); };
+    window.addEventListener("keydown", key);
+    return () => { document.body.style.overflow = ""; window.removeEventListener("keydown", key); };
+  }, [sheet]);
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [days, setDays] = useState(7);
   const [use, setUse] = useState<UseKey>("regular");
@@ -129,10 +157,16 @@ export function Dashboard() {
   }, []);
 
   function go(v: View) {
-    setView(v);
-    if (v === "send") setMode("send");
-    if (v === "load") setMode("self");
     setStep((st) => (st === "done" ? "idle" : st));
+    if (isSheet(v)) {
+      // these open over whatever page you're on
+      if (v === "send") setMode("send");
+      if (v === "load") setMode("self");
+      setSheet(v);
+      return;
+    }
+    setSheet(null);
+    setView(v);
     window.scrollTo({ top: 0 });
   }
 
@@ -479,13 +513,16 @@ export function Dashboard() {
       <a className="side-logo" href="/" aria-label="Vado home"><SimMark size={36} /></a>
       <nav className="side-nav" aria-label="Sections">
         {NAV.map((n) => (
-          <button key={n.id} className={view === n.id ? "is-on" : ""} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
+          <button key={n.id} className={(sheet ?? view) === n.id ? "is-on" : ""} aria-current={!sheet && view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
             <Icon d={n.icon} />
             <span>{n.label}</span>
           </button>
         ))}
       </nav>
-      {signedIn && <button className="side-out" onClick={signOut}>Sign out</button>}
+      <div className="side-foot">
+        <button className="side-out" onClick={toggleDark}>{dark ? "Light mode" : "Dark mode"}</button>
+        {signedIn && <button className="side-out" onClick={signOut}>Sign out</button>}
+      </div>
     </aside>
   );
 
@@ -568,7 +605,7 @@ export function Dashboard() {
           {cheapest && <span className="ov-price">{usd(cheapest.perGbUsd)} per GB</span>}
         </header>
         <p className="muted ov-sub">Tap a country on the map to see what data costs there.</p>
-        <WorldMap prices={prices} selected={country} onSelect={setCountry} />
+        <WorldMap prices={prices} selected={country} onSelect={setCountry} tone={dark ? "night" : "light"} />
         <div className="ov-charts">
           <section className="panel">
             <h2 className="panel-title">Data used per day</h2>
@@ -853,21 +890,25 @@ export function Dashboard() {
     overview: "", load: hasSim ? "Top up" : "Get your eSIM", send: "Send data",
     esim: "My eSIM", activity: "Activity", help: "Help",
   };
-  const needsAccount = view === "load" || view === "send" || view === "esim" || view === "activity";
+  const needsAccount = view === "activity";
+  const themeIcon = dark
+    ? "M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+    : "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
 
   return (
     <div className="dash">
       {side}
       <main className="dash-main">
-        {note && <p className="note" role="status">{note}</p>}
-        {view === "overview" ? overview : (
+        <div className="topbar">
+          <a href="/" aria-label="Vado home"><SimMark size={30} /></a>
+          <button onClick={toggleDark} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}><Icon d={themeIcon} /></button>
+        </div>
+        {note && !sheet && <p className="note" role="status">{note}</p>}
+        {view === "overview" || isSheet(view) ? overview : (
           <div className="page">
             <h1 className="page-title">{TITLES[view]}</h1>
             {needsAccount && stage !== "in" ? start : (
               <>
-                {(view === "load" || view === "send") && card}
-                {(view === "load" || view === "send") && load}
-                {view === "esim" && esim}
                 {view === "activity" && activity}
                 {view === "help" && help}
               </>
@@ -875,6 +916,26 @@ export function Dashboard() {
           </div>
         )}
       </main>
+      {sheet && (
+        <div className="modal" onPointerDown={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
+          <div className="modal-box" role="dialog" aria-modal="true" aria-label={TITLES[sheet]}>
+            <div className="modal-head">
+              <h2>{TITLES[sheet]}</h2>
+              <button ref={closeBtn} className="modal-x" onClick={() => setSheet(null)} aria-label="Close">
+                <Icon d="M6 6l12 12M18 6L6 18" />
+              </button>
+            </div>
+            {note && <p className="note" role="status">{note}</p>}
+            {stage !== "in" ? start : (
+              <>
+                {sheet !== "esim" && card}
+                {sheet !== "esim" && load}
+                {sheet === "esim" && esim}
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
