@@ -54,7 +54,22 @@ Without a supplier key the rates checker only knows Nigeria, from a saved
 sample. To make every country live, add `CITRUS_API_KEY` to the project's
 environment variables in Vercel and redeploy. Never put the key in the repo.
 
-## Deploy the contract
+## Deploy to testnet first
+
+Robinhood Chain Testnet is chain 46630. Get free test ETH from
+https://faucet.testnet.chain.robinhood.com, then:
+
+```bash
+cd contracts
+cast wallet import deployer --interactive   # paste a fresh test wallet's key at the prompt
+forge script script/DeployTestnet.s.sol \
+  --rpc-url https://rpc.testnet.chain.robinhood.com --broadcast --account deployer
+```
+
+It prints the test USDG address and the VadoPay address. Use a wallet that
+holds nothing of value. Never paste a key into a file, a commit or a chat.
+
+## Deploy the contract to mainnet
 
 Set the variables from `.env.example`, then:
 
@@ -77,7 +92,6 @@ Not checked yet:
 
 - The exact field names in the Citrus "create eSIM" and account balance
   responses. The adapter reads them tolerantly. Compare with one real response.
-- The USDG address and RPC for Robinhood Chain. Fill them in `.env`.
 - Whether USDG supports permit, which would allow approve and pay in one step.
 - The contract has tests but no outside audit. Get one before real volume.
 
