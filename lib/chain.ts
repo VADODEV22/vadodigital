@@ -28,6 +28,14 @@ export const TESTNET: ChainInfo = {
 
 export const USDG_DECIMALS = 6;
 
+// Uniswap on Robinhood Chain, from Uniswap's own deployment list.
+export const UNISWAP = {
+  swapRouter02: "0xCaf681a66D020601342297493863E78C959E5cb2",
+  universalRouter: "0x8876789976dEcBfCbBbe364623C63652db8C0904",
+  permit2: "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+  weth: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+} as const;
+
 export function chainById(id: number): ChainInfo | null {
   return id === MAINNET.id ? MAINNET : id === TESTNET.id ? TESTNET : null;
 }

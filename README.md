@@ -11,7 +11,8 @@ pricing maths and the database schema. Wallet connect and payments come next.
 | Path | What it is |
 | --- | --- |
 | `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, Data Drops, capped auto-refill |
-| `contracts/test/VadoPay.t.sol` | 23 tests, including a fuzz test on the refill cap |
+| `contracts/src/VadoZap.sol` | Pay with a stock token or any token: swaps to USDG, then pays |
+| `contracts/test/` | 37 tests, including fuzz tests on the refill cap and the swap helper |
 | `app/` | The website (Next.js): landing page and the rates checker |
 | `app/api/rates` | Returns fee-inclusive prices for a country. Supplier cost never reaches the browser |
 | `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
@@ -54,33 +55,27 @@ Without a supplier key the rates checker only knows Nigeria, from a saved
 sample. To make every country live, add `CITRUS_API_KEY` to the project's
 environment variables in Vercel and redeploy. Never put the key in the repo.
 
-## Deploy to testnet first
+## Deploy to mainnet
 
-Robinhood Chain Testnet is chain 46630. Get free test ETH from
-https://faucet.testnet.chain.robinhood.com, then:
+One tap from GitHub, no terminal:
 
-```bash
-cd contracts
-cast wallet import deployer --interactive   # paste a fresh test wallet's key at the prompt
-forge script script/DeployTestnet.s.sol \
-  --rpc-url https://rpc.testnet.chain.robinhood.com --broadcast --account deployer
-```
+1. Repo Settings, then Secrets and variables, then Actions. Add a secret named
+   `DEPLOYER_PRIVATE_KEY`. Use a fresh wallet that only holds a little ETH on
+   Robinhood Chain for gas. It gets no control over the contracts.
+2. Actions tab, then "Deploy to mainnet", then Run workflow. Enter the owner
+   wallet (your main wallet or a Safe) and type MAINNET to confirm.
 
-It prints the test USDG address and the VadoPay address. Use a wallet that
-holds nothing of value. Never paste a key into a file, a commit or a chat.
+The workflow runs the tests, deploys `VadoPay` and `VadoZap`, saves the
+addresses to `contracts/deployments/4663.json` and verifies the source on the
+explorer.
 
-## Deploy the contract to mainnet
+## Pay with stocks
 
-Set the variables from `.env.example`, then:
-
-```bash
-cd contracts
-forge script script/Deploy.s.sol --rpc-url $RPC_URL --broadcast --account <keystore-name>
-```
-
-Use `cast wallet import` to create the keystore so no private key is ever typed
-into a command or saved in a file. Make `OWNER` and `TREASURY` a Safe. Make
-`OPERATOR` a separate hot key that holds only gas.
+`VadoZap` lets someone pay with a Robinhood stock token, or any other token,
+in one transaction. It swaps the token to USDG on Uniswap and pays `VadoPay`
+for them. The treasury only ever receives USDG. The zap holds nothing between
+transactions, only uses routers the owner approved, checks how much USDG
+really arrived, and refunds any unused input.
 
 ## Checked and not checked
 

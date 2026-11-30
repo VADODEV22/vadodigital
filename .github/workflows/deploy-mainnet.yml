@@ -1,0 +1,107 @@
+name: Deploy to mainnet
+
+# Deploys VadoPay and VadoZap to Robinhood Chain (4663).
+# Needs one repository secret: DEPLOYER_PRIVATE_KEY, a wallet that only holds a
+# little ETH on Robinhood Chain for gas. That wallet gets no power over the
+# contracts: the owner and treasury are the addresses you type in below.
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner:
+        description: "Owner wallet (changes settings, can pause). Your main wallet or a Safe."
+        required: true
+      treasury:
+        description: "Treasury wallet (receives every payment). Empty = same as owner."
+        required: false
+      sim_fee_usd:
+        description: "One-time eSIM fee, whole dollars"
+        default: "3"
+      min_top_up_usd:
+        description: "Smallest top-up, whole dollars"
+        default: "2"
+      confirm:
+        description: "Type MAINNET to confirm this spends real ETH"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: deploy-mainnet
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      IN_OWNER: ${{ inputs.owner }}
+      IN_TREASURY: ${{ inputs.treasury }}
+      IN_SIM_FEE: ${{ inputs.sim_fee_usd }}
+      IN_MIN: ${{ inputs.min_top_up_usd }}
+      IN_CONFIRM: ${{ inputs.confirm }}
+      RPC_URL: https://rpc.mainnet.chain.robinhood.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check inputs
+        run: |
+          [ "$IN_CONFIRM" = "MAINNET" ] || { echo "Type MAINNET in the confirm box."; exit 1; }
+          addr='^0x[0-9a-fA-F]{40}$'
+          [[ "$IN_OWNER" =~ $addr ]] || { echo "Owner is not a wallet address."; exit 1; }
+          TREASURY="${IN_TREASURY:-$IN_OWNER}"
+          [[ "$TREASURY" =~ $addr ]] || { echo "Treasury is not a wallet address."; exit 1; }
+          [[ "$IN_SIM_FEE" =~ ^[0-9]{1,3}$ && "$IN_MIN" =~ ^[0-9]{1,3}$ ]] || { echo "Fees must be whole dollars."; exit 1; }
+          {
+            echo "OWNER=$IN_OWNER"
+            echo "TREASURY=$TREASURY"
+            echo "OPERATOR=$IN_OWNER"
+            echo "SIM_FEE=$((IN_SIM_FEE * 1000000))"
+            echo "MIN_TOP_UP=$((IN_MIN * 1000000))"
+          } >> "$GITHUB_ENV"
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Install libraries
+        working-directory: contracts
+        run: forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0
+
+      - name: Run the tests first
+        working-directory: contracts
+        run: forge test
+
+      - name: Deploy
+        working-directory: contracts
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+        run: |
+          [ -n "$DEPLOYER_PRIVATE_KEY" ] || { echo "Add the DEPLOYER_PRIVATE_KEY secret first."; exit 1; }
+          [ "$(cast chain-id --rpc-url "$RPC_URL")" = "4663" ] || { echo "RPC is not Robinhood Chain mainnet."; exit 1; }
+          forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast --slow --private-key "$DEPLOYER_PRIVATE_KEY"
+          cat deployments/4663.json
+
+      - name: Save the addresses to the repo
+        run: |
+          git config user.name "VADODEV22"
+          git config user.email "VADODEV22@users.noreply.github.com"
+          git add contracts/deployments/4663.json
+          git commit -m "Record mainnet contract addresses"
+          git push
+
+      - name: Verify source on the explorer
+        continue-on-error: true
+        working-directory: contracts
+        run: |
+          PAY=$(jq -r .vadoPay deployments/4663.json)
+          ZAP=$(jq -r .vadoZap deployments/4663.json)
+          V="--chain-id 4663 --verifier blockscout --verifier-url https://robinhoodchain.blockscout.com/api/ --rpc-url $RPC_URL --guess-constructor-args --watch"
+          forge verify-contract "$PAY" src/VadoPay.sol:VadoPay $V
+          forge verify-contract "$ZAP" src/VadoZap.sol:VadoZap $V
+
+      - name: Summary
+        run: |
+          {
+            echo "## Vado is on Robinhood Chain"
+            echo "- VadoPay: \`$(jq -r .vadoPay contracts/deployments/4663.json)\`"
+            echo "- VadoZap: \`$(jq -r .vadoZap contracts/deployments/4663.json)\`"
+            echo "- Owner: \`$OWNER\`"
+            echo "- Treasury: \`$TREASURY\`"
+          } >> "$GITHUB_STEP_SUMMARY"

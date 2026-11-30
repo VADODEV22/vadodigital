@@ -98,6 +98,16 @@ contract VadoPay is Ownable2Step, Pausable {
         id = _record(msg.sender, msg.sender, Kind.SimPurchase, initialTopUp, fee);
     }
 
+    /// @notice Buy an eSIM and first balance for another wallet. Used by gifts
+    ///         and by the swap helper that lets people pay with other tokens.
+    function buySimFor(address recipient, uint256 initialTopUp) external whenNotPaused returns (uint256 id) {
+        if (recipient == address(0)) revert ZeroAddress();
+        if (initialTopUp < minTopUp) revert BelowMinimum();
+        uint256 fee = simFee;
+        token.safeTransferFrom(msg.sender, treasury, initialTopUp + fee);
+        id = _record(msg.sender, recipient, Kind.SimPurchase, initialTopUp, fee);
+    }
+
     /// @notice Add balance to your own data account.
     function topUp(uint256 amount) external whenNotPaused returns (uint256 id) {
         if (amount < minTopUp) revert BelowMinimum();

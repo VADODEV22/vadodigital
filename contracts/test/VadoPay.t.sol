@@ -85,6 +85,20 @@ contract VadoPayTest is Test {
         pay.buySim(MIN - 1);
     }
 
+    function test_buySimFor_creditsRecipient() public {
+        vm.expectEmit(true, true, true, true);
+        emit Payment(1, alice, bob, VadoPay.Kind.SimPurchase, 10 * U, SIM_FEE);
+        vm.prank(alice);
+        pay.buySimFor(bob, 10 * U);
+        assertEq(usdg.balanceOf(treasury), 13 * U);
+    }
+
+    function test_buySimFor_zeroRecipientReverts() public {
+        vm.prank(alice);
+        vm.expectRevert(VadoPay.ZeroAddress.selector);
+        pay.buySimFor(address(0), 10 * U);
+    }
+
     // ── Data Drops ──
 
     function test_drop_withSimFee() public {
