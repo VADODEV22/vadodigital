@@ -100,17 +100,19 @@ export function Dashboard() {
       setAccount(null);
       return;
     }
-    if (res.ok) {
-      const a = (await res.json()) as Account;
-      // a session for a different wallet is not this wallet's session
-      if (wallet && a.wallet !== wallet.toLowerCase()) {
-        setSignedIn(false);
-        setAccount(null);
-        return;
-      }
-      setAccount(a);
-      setSignedIn(true);
+    if (!res.ok) {
+      setNote("You're signed in, but your account didn't load. Pull to refresh in a moment.");
+      return;
     }
+    const a = (await res.json()) as Account;
+    // a session for a different wallet is not this wallet's session
+    if (wallet && a.wallet !== wallet.toLowerCase()) {
+      setSignedIn(false);
+      setAccount(null);
+      return;
+    }
+    setAccount(a);
+    setSignedIn(true);
   }, [wallet]);
 
   useEffect(() => {
@@ -155,10 +157,17 @@ export function Dashboard() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ wallet, issuedAt, signature }),
       });
-      if (!res.ok) throw new Error("sign-in failed");
+      if (!res.ok) throw new Error(`sign-in failed ${res.status}`);
+      setSignedIn(true);
       await refreshAccount();
     } catch (e) {
-      setNote(/user rejected|denied/i.test(String(e)) ? "You cancelled the sign-in." : "Sign-in didn't work. Try again.");
+      const m = String(e);
+      setNote(
+        /user rejected|denied/i.test(m) ? "You cancelled the sign-in."
+          : /503/.test(m) ? "Sign-in isn't switched on yet. The site is missing its supplier key."
+          : /401/.test(m) ? "The signature didn't match this wallet. Try again."
+          : "Sign-in didn't work. Try again.",
+      );
     }
   }
 

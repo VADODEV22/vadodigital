@@ -17,8 +17,9 @@ export async function GET() {
   const wallet = readToken((await cookies()).get(COOKIE)?.value);
   if (!wallet) return NextResponse.json({ error: "signed_out" }, { status: 401 });
 
+  // Signed in, but the database is not connected yet: there is nothing to look up.
   const d = deps();
-  if (!d) return NextResponse.json({ error: "not_ready" }, { status: 503 });
+  if (!d) return NextResponse.json({ wallet, sim: null, heldUsd: 0 });
 
   const sim = await getSim(d.store, wallet);
   const heldCents = Number((await d.store.get(keys.credit(wallet))) ?? "0");
