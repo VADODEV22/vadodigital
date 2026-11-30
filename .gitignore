@@ -7,3 +7,7 @@ contracts/broadcast/
 contracts/lib/
 esim.json
 !.env.example
+
+.next/
+next-env.d.ts
+*.tsbuildinfo

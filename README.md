@@ -3,8 +3,8 @@
 A wallet-native mobile data account. Load once from your wallet, use data in any
 country, pay per megabyte.
 
-This is the foundation: the payment contract, the supplier adapter, the pricing
-maths and the database schema. The web app and backend routes come next.
+This repo holds the website, the payment contract, the supplier adapter, the
+pricing maths and the database schema. Wallet connect and payments come next.
 
 ## What's here
 
@@ -12,8 +12,10 @@ maths and the database schema. The web app and backend routes come next.
 | --- | --- |
 | `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, Data Drops, capped auto-refill |
 | `contracts/test/VadoPay.t.sol` | 23 tests, including a fuzz test on the refill cap |
-| `server/src/supplier/` | Supplier interface and the Citrus Mobile adapter |
-| `server/src/pricing.ts` | Fee, displayed rates, pack estimates, low-balance rule |
+| `app/` | The website (Next.js): landing page and the rates checker |
+| `app/api/rates` | Returns fee-inclusive prices for a country. Supplier cost never reaches the browser |
+| `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
+| `lib/pricing.ts` | Fee, displayed rates, pack estimates, low-balance rule |
 | `db/schema.sql` | Postgres tables for accounts, eSIMs, payments and drops |
 
 ## How the money moves
@@ -22,7 +24,7 @@ maths and the database schema. The web app and backend routes come next.
    from their wallet to the treasury. The contract never holds funds.
 2. The contract emits one `Payment` event.
 3. The backend sees the event, works out the credit after Vado's fee
-   (`creditUsd` in `pricing.ts`), and funds the user's eSIM at the supplier.
+   (`creditUsd` in `lib/pricing.ts`), and funds the user's eSIM at the supplier.
 4. Auto-refill: the user approves USDG and sets a cap with `setAutoRefill`.
    When their balance is low the backend's operator key calls `pull`. It can
    only move money to the treasury, and never more than the user's cap per 30 days.
@@ -37,14 +39,20 @@ forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@
 forge test
 ```
 
-Server code (needs Node 22.18 or newer):
+Website and server code (needs Node 22.18 or newer):
 
 ```bash
-cd server
 npm install
 npm run typecheck
 npm test
+npm run dev   # site at http://localhost:3000
 ```
+
+## Live rates
+
+Without a supplier key the rates checker only knows Nigeria, from a saved
+sample. To make every country live, add `CITRUS_API_KEY` to the project's
+environment variables in Vercel and redeploy. Never put the key in the repo.
 
 ## Deploy the contract
 
@@ -78,4 +86,4 @@ Not checked yet:
 1. Event watcher that turns `Payment` events into rows in `payments`.
 2. Fulfilment job: create or fund the eSIM, mark the payment fulfilled, retry on failure.
 3. Low-balance job that calls `pull` for users with auto-refill on.
-4. Web app: connect wallet, country check, packs, install screen, balance.
+4. Web app: connect wallet, buy and top up, install screen, balance.
