@@ -7,8 +7,10 @@ type Country = { code: string; name: string };
 // A searchable country menu that matches the rest of the app, in place of the
 // browser's own dropdown.
 export function CountryPicker({
-  countries, value, onChange, prices,
+  countries, value, onChange, prices, field = false,
 }: {
+  /** look like a form field instead of a word in a heading */
+  field?: boolean;
   countries: Country[];
   value: string;
   onChange: (code: string) => void;
@@ -60,9 +62,9 @@ export function CountryPicker({
   };
 
   return (
-    <span className="cp" ref={root}>
+    <span className={`cp${field ? " cp-field" : ""}`} ref={root}>
       <button type="button" className="cp-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span>{current ? current.name : "a country"}</span>
+        <span suppressHydrationWarning>{current ? current.name : field ? "Choose a country" : "a country"}</span>
         <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       {open && (

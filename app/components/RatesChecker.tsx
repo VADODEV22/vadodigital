@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
+import { CountryPicker } from "./CountryPicker.tsx";
 import type { PublicQuote } from "../../lib/quote.ts";
 
 type State =
@@ -45,31 +46,17 @@ export function RatesChecker({ guess }: { guess: string | null }) {
   }
 
   const picker = (
-    <form
-      className="picker"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (country) void load(country);
-      }}
-    >
-      <label htmlFor="country">Where are you?</label>
-      <div className="picker-row">
-        <select id="country" value={country} onChange={(e) => setCountry(e.target.value)}>
-          <option value="" disabled>Choose a country</option>
-          {options.map((o) => (
-            <option key={o.code} value={o.code}>{o.name}</option>
-          ))}
-        </select>
-        <button className="btn btn-primary" type="submit" disabled={!country}>Show rates</button>
-      </div>
-    </form>
+    <div className="picker">
+      <p className="picker-label">Where are you?</p>
+      <CountryPicker field countries={options} value={country} onChange={(code) => void load(code)} />
+    </div>
   );
 
   return (
     <div className="checker" aria-live="polite">
       {state.step === "ask" && (
         <div className="ask">
-          <p className="ask-line">Looks like you're in {name}. Is that right?</p>
+          <p className="ask-line" suppressHydrationWarning>Looks like you're in {name}. Is that right?</p>
           <div className="ask-actions">
             <button className="btn btn-primary" onClick={() => void load(country)}>Yes, show rates</button>
             <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>Change country</button>

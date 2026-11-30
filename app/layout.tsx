@@ -11,12 +11,12 @@ const outfit = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://vado.digital"),
-  title: "Vado. Load once, stay connected anywhere.",
+  title: "Vado. One SIM. No borders.",
   description:
-    "A mobile data account you fund from your wallet. One eSIM, charged per megabyte, nothing expires. Built on Robinhood Chain.",
+    "One eSIM that works wherever you land. No plans, nothing expires, paid from your wallet. Built on Robinhood Chain.",
   openGraph: {
     title: "Vado",
-    description: "Load once. Stay connected anywhere.",
+    description: "One SIM. No borders. The last SIM you'll ever buy.",
     images: ["/og.png"],
     url: "https://vado.digital",
   },

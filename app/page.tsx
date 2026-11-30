@@ -3,12 +3,14 @@ import { HeroMap } from "./components/HeroMap.tsx";
 import { Nav } from "./components/Nav.tsx";
 import { RatesChecker } from "./components/RatesChecker.tsx";
 import { SimMark } from "./components/SimMark.tsx";
+import { coverageClaim } from "../lib/allrates.ts";
 import { isCountryCode } from "../lib/countries.ts";
 
 export default async function Home() {
   const h = await headers();
   const raw = h.get("x-vercel-ip-country") ?? "";
   const guess = isCountryCode(raw) ? raw.toUpperCase() : null;
+  const countries = await coverageClaim();
 
   return (
     <>
@@ -16,13 +18,13 @@ export default async function Home() {
       <header className="hero">
         <div className="hero-top">
           <h1>
-            <span className="h1-soft">Load once.</span>
-            <span>Stay connected anywhere.</span>
+            <span className="h1-soft">Land anywhere.</span>
+            <span>You're already online.</span>
           </h1>
           <div className="hero-side">
             <p className="lede">
-              Vado is a mobile data account you fund from your wallet. One eSIM, charged per megabyte, and
-              nothing expires.
+              One eSIM that works in {countries ? `${countries} countries` : "every country you land in"}. Install it once, pay
+              from your wallet, and never buy a travel SIM again.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary" href="/app">Get your eSIM</a>
@@ -36,7 +38,31 @@ export default async function Home() {
       </header>
 
       <main>
-        <section id="rates" className="band">
+        <section className="band">
+          <div className="wrap">
+            <h2 className="never">
+              <span>No airport SIM queue.</span>
+              <span>No new eSIM for every country.</span>
+              <span>No plan that dies with 2GB left.</span>
+            </h2>
+            <div className="claims">
+              <div>
+                <h3>One SIM, no borders.</h3>
+                <p>Install it once. Crossing a border takes nothing. Your phone joins a local network and you carry on.</p>
+              </div>
+              <div>
+                <h3>No plans. Nothing expires.</h3>
+                <p>No 7 days, no 3GB. You pay for the megabytes you use, and what's left waits for your next trip.</p>
+              </div>
+              <div>
+                <h3>No card. No signup.</h3>
+                <p>You pay from your wallet, in USDG or a stock token. That's the whole account.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="rates" className="band band-stone">
           <div className="wrap split">
             <div>
               <h2>What data costs where you are</h2>
@@ -49,37 +75,20 @@ export default async function Home() {
           </div>
         </section>
 
-        <section className="band band-stone">
+        <section className="band">
           <div className="wrap">
-            <h2>Four steps, then you're online</h2>
+            <h2>Set it up once. That's it.</h2>
             <ol className="steps">
               <li><span><strong>Connect your wallet.</strong> No email and no card.</span></li>
-              <li><span><strong>Load a balance in USDG.</strong> Any amount from a couple of dollars.</span></li>
+              <li><span><strong>Load a balance.</strong> Any amount from a couple of dollars, in USDG or a stock token.</span></li>
               <li><span><strong>Install your eSIM with one tap.</strong> You only do this once.</span></li>
-              <li><span><strong>Turn it on when you land.</strong> Data comes off your balance as you use it.</span></li>
+              <li><span><strong>Land. You're online.</strong> Data comes off your balance as you use it, in any country.</span></li>
             </ol>
           </div>
         </section>
 
-        <section className="band">
-          <div className="wrap claims">
-            <div>
-              <h3>Nothing expires.</h3>
-              <p>What you don't use stays in your account for the next country, or next year.</p>
-            </div>
-            <div>
-              <h3>No card needed.</h3>
-              <p>You pay from your wallet. That's the whole signup.</p>
-            </div>
-            <div>
-              <h3>Send data like a token.</h3>
-              <p>Drop data to any wallet address. They sign in and their eSIM is waiting.</p>
-            </div>
-          </div>
-        </section>
-
         <section className="band band-stone">
-          <div className="wrap ask">
+          <div className="wrap qa">
             <h2>Before you buy</h2>
             <div className="faq">
               <details open>
@@ -99,6 +108,10 @@ export default async function Home() {
                 <p>No. What you don't use stays in your account for the next trip.</p>
               </details>
               <details>
+                <summary>Can I pay for someone else's data?</summary>
+                <p>Yes. Send data to any wallet address, like sending a token. They sign in and it's waiting for them.</p>
+              </details>
+              <details>
                 <summary>What do I need to get started?</summary>
                 <p>A phone that supports eSIM and isn't locked to a carrier, and a crypto wallet with USDG on Robinhood Chain. You can also pay with a Robinhood stock token.</p>
               </details>
@@ -108,7 +121,7 @@ export default async function Home() {
 
         <section className="cta">
           <div className="wrap cta-in">
-            <p className="cta-line">One eSIM. One balance. Every trip after this one.</p>
+            <p className="cta-line">The last SIM you'll ever buy.</p>
             <a className="btn btn-paper" href="/app">Get your eSIM</a>
           </div>
         </section>

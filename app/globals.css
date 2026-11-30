@@ -573,9 +573,35 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 .paywith .panel-title { margin: 0; }
 
 /* landing: questions */
-.ask { display: grid; gap: 34px; }
-.ask .faq { display: grid; gap: 16px; }
-.ask .faq summary { font-size: clamp(20px, 2.4vw, 26px); }
-.ask .faq details p { font-size: 20px; }
-@media (min-width: 900px) { .ask { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 80px; align-items: start; } }
-@media (min-width: 900px) { .ask .faq summary { font-size: 34px; } .ask .faq details p { font-size: 27px; } }
+.qa { display: grid; gap: 34px; }
+.qa .faq { display: grid; gap: 16px; }
+.qa .faq summary { font-size: clamp(20px, 2.4vw, 26px); }
+.qa .faq details p { font-size: 20px; }
+@media (min-width: 900px) { .qa { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 80px; align-items: start; } }
+@media (min-width: 900px) { .qa .faq summary { font-size: 34px; } .qa .faq details p { font-size: 27px; } }
+
+/* landing: what you never do again */
+.never { display: grid; gap: 0.12em; margin-bottom: clamp(44px, 6vw, 80px); }
+.never span { display: block; }
+.never span:nth-child(2) { color: var(--slate); }
+.never span:nth-child(3) { color: #a09d95; }
+@media (min-width: 900px) {
+  .claims p, .band-lede { font-size: 27px; }
+  .claims h3 { font-size: 38px; }
+  .steps li { font-size: 26px; }
+  .foot-in { font-size: 25px; }
+  .foot-note { font-size: 23px; }
+}
+
+/* country menu as a form field */
+.picker-label { font-size: clamp(22px, 2.6vw, 28px); letter-spacing: -0.015em; margin-bottom: 16px; }
+.cp-field { display: block; }
+.cp-field .cp-btn {
+  width: 100%; justify-content: space-between; min-height: 60px; padding: 0 20px; font-size: 20px;
+  color: var(--ink); background: var(--paper); border: 1.5px solid var(--stone); border-radius: 18px;
+}
+.cp-field .cp-btn:hover, .cp-field .cp-btn[aria-expanded="true"] { border-color: var(--indigo); }
+.cp-field .cp-btn svg { width: 14px; color: var(--indigo); }
+.cp-field .cp-pop { width: 100%; right: 0; }
+@media (max-width: 899px) { .cp-field { position: relative; } }
+@media (min-width: 900px) { .cp-field .cp-btn { min-height: 84px; font-size: 28px; padding: 0 28px; border-radius: 24px; } .cp-field .cp-pop { font-size: 26px; } }
