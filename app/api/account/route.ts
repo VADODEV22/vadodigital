@@ -1,0 +1,43 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { getSim, keys } from "../../../lib/fulfil.ts";
+import { DEFAULT_FEE_BPS } from "../../../lib/pricing.ts";
+import { deps } from "../../../lib/server.ts";
+import { COOKIE, readToken } from "../../../lib/session.ts";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// Balances are shown in the same dollars the user paid in: $10 loaded shows as
+// $10, and the rates they see already include Vado's fee.
+const shown = (supplierUsd: number) => Math.floor((supplierUsd / (1 - DEFAULT_FEE_BPS / 10_000)) * 100) / 100;
+
+// The signed-in wallet's eSIM and balance. Never returns another wallet's data.
+export async function GET() {
+  const wallet = readToken((await cookies()).get(COOKIE)?.value);
+  if (!wallet) return NextResponse.json({ error: "signed_out" }, { status: 401 });
+
+  const d = deps();
+  if (!d) return NextResponse.json({ error: "not_ready" }, { status: 503 });
+
+  const sim = await getSim(d.store, wallet);
+  const heldCents = Number((await d.store.get(keys.credit(wallet))) ?? "0");
+  if (!sim) return NextResponse.json({ wallet, sim: null, heldUsd: shown(heldCents / 100) });
+
+  let balanceUsd: number | null = null;
+  let usedUsd: number | null = null;
+  try {
+    const live = await d.supplier.getSim(sim.iccid);
+    balanceUsd = shown(live.balanceUsd);
+    usedUsd = live.chargedUsd === null ? null : shown(live.chargedUsd);
+  } catch {
+    // balance is shown as unavailable; the eSIM details still load
+  }
+  return NextResponse.json({
+    wallet,
+    sim: { installUrl: sim.installUrl, qr: sim.qr, createdAt: sim.createdAt },
+    balanceUsd,
+    usedUsd,
+    heldUsd: shown(heldCents / 100),
+  });
+}

@@ -14,7 +14,7 @@ export default async function Home() {
         <div className="hero-art" aria-hidden="true" />
         <nav className="nav">
           <a className="nav-logo" href="/"><Wordmark color="#fff" /></a>
-          <a className="nav-link" href="#rates">Check rates</a>
+          <a className="nav-link" href="/app">Open app</a>
         </nav>
         <div className="hero-copy">
           <h1>
@@ -27,7 +27,7 @@ export default async function Home() {
           </p>
           <div className="hero-actions">
             <a className="btn btn-white" href="#rates">Check your rates</a>
-            <a className="btn btn-outline" href="https://x.com/vadodigital" rel="noopener">Follow @vadodigital</a>
+            <a className="btn btn-outline" href="/app">Open the app</a>
           </div>
         </div>
       </header>
@@ -79,7 +79,7 @@ export default async function Home() {
       <footer className="foot">
         <div className="wrap foot-in">
           <div className="foot-logo"><Wordmark color="#fff" /></div>
-          <p>Launching soon on Robinhood Chain.</p>
+          <p>Built on Robinhood Chain.</p>
           <p className="foot-note">
             Network access comes through carrier partners, so your phone shows the local network's name.
           </p>

@@ -145,10 +145,9 @@ export function RatesChecker({ guess }: { guess: string | null }) {
 
           <div className="result-foot">
             <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>Check another country</button>
+            <a className="btn btn-solid" href="/app">Get your eSIM</a>
             <p className="fine">
-              {state.quote.source === "snapshot"
-                ? `Sample rates from ${state.quote.asOf}. Buying opens at launch.`
-                : "Rates update hourly. Buying opens at launch."}
+              {state.quote.source === "snapshot" ? `Sample rates from ${state.quote.asOf}.` : "Rates update hourly."}
             </p>
           </div>
         </div>

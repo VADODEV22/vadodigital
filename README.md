@@ -14,7 +14,10 @@ pricing maths and the database schema. Wallet connect and payments come next.
 | `contracts/src/VadoZap.sol` | Pay with a stock token or any token: swaps to USDG, then pays |
 | `contracts/test/` | 37 tests, including fuzz tests on the refill cap and the swap helper |
 | `app/` | The website (Next.js): landing page and the rates checker |
+| `app/app` | The wallet app: connect, sign in, buy an eSIM, top up, send data |
 | `app/api/rates` | Returns fee-inclusive prices for a country. Supplier cost never reaches the browser |
+| `app/api/fulfil` | Reads a payment from the chain by transaction hash and delivers it once |
+| `lib/fulfil.ts` | The deliver-exactly-once logic, with tests for retries and double requests |
 | `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
 | `lib/pricing.ts` | Fee, displayed rates, pack estimates, low-balance rule |
 | `db/schema.sql` | Postgres tables for accounts, eSIMs, payments and drops |

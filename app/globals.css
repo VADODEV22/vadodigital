@@ -174,3 +174,44 @@ h3 { font-weight: 500; font-size: clamp(26px, 3.2vw, 34px); line-height: 1.1; le
 .foot a { font-weight: 500; text-underline-offset: 4px; }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* ── the app ── */
+.appshell { min-height: 100vh; background: var(--tint); }
+.appbar { padding: 20px var(--pad); }
+.appbar-logo { display: block; height: 24px; width: fit-content; }
+.appmain { max-width: 560px; margin: 0 auto; padding: 8px var(--pad) 80px; display: grid; gap: 16px; }
+.panel { background: #fff; border-radius: 22px; padding: clamp(22px, 5vw, 32px); display: grid; gap: 16px; justify-items: start; }
+.panel h1 { font-size: clamp(28px, 6vw, 36px); font-weight: 500; line-height: 1.08; letter-spacing: -0.03em; }
+.muted { color: var(--muted); }
+.small { font-size: 17px; }
+.who { display: flex; justify-content: space-between; gap: 12px; width: 100%; font-weight: 500; }
+.who span { color: var(--muted); font-weight: 400; }
+.balance { font-size: clamp(60px, 17vw, 92px); font-weight: 500; line-height: 0.95; letter-spacing: -0.045em; color: var(--blue); }
+.balance span { display: block; margin-top: 10px; font-size: 19px; letter-spacing: 0; color: var(--ink); font-weight: 400; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+.row input { flex: 1 1 200px; }
+.qr { width: min(260px, 100%); height: auto; border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: #fff; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; background: var(--tint); border-radius: 14px; padding: 4px; }
+.tabs button { font: inherit; font-weight: 500; min-height: 46px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); cursor: pointer; }
+.tabs button.is-on { background: #fff; color: var(--ink); }
+.panel .packs { width: 100%; margin-top: 0; }
+.field { display: grid; gap: 6px; width: 100%; }
+.field span { color: var(--muted); }
+.field input, .row input {
+  font: inherit; font-size: 18px; color: var(--ink); min-height: 50px; padding: 0 14px; width: 100%;
+  border: 1.5px solid var(--line); border-radius: 14px; background: #fff;
+}
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--blue); }
+.sum { width: 100%; margin: 0; display: grid; gap: 8px; }
+.sum div { display: flex; justify-content: space-between; gap: 12px; }
+.sum dt { color: var(--muted); }
+.sum dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sum-total { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 500; }
+.sum-total dt { color: var(--ink); }
+.btn-wide { width: 100%; }
+.hint { min-height: 1.5em; color: var(--muted); }
+.note { background: #fff; border-radius: 16px; padding: 16px 18px; overflow-wrap: anywhere; }
+.recover { padding: 4px 6px; }
+.recover summary { cursor: pointer; font-weight: 500; padding: 10px 0; }
+.recover .row { margin-top: 12px; }
