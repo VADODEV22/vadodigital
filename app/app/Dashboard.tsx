@@ -6,9 +6,11 @@ import {
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
 import { erc20Abi, vadoPayAbi } from "../../lib/abi.ts";
+import { CENTROIDS } from "../../lib/centroids.ts";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
 import { signInMessage } from "../../lib/signin.ts";
+import { Globe } from "../components/Globe.tsx";
 import { SimMark } from "../components/SimMark.tsx";
 
 interface Activity {
@@ -39,7 +41,10 @@ type Step = "idle" | "approve" | "pay" | "deliver" | "done";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const PACKS = [5, 10, 20];
+const PACKS = [5, 10, 20, 50];
+// rough daily data use, for planning a trip
+const USE = { light: { label: "Light", gb: 0.3, hint: "maps and messages" }, regular: { label: "Regular", gb: 1, hint: "social and browsing" }, heavy: { label: "Heavy", gb: 3, hint: "video and hotspot" } } as const;
+type UseKey = keyof typeof USE;
 const gbText = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
 const ACTIVITY_LABEL: Record<Activity["type"], string> = {
   esim: "Bought your eSIM",
@@ -80,6 +85,8 @@ export function Dashboard() {
   const [country, setCountry] = useState("");
   const [quote, setQuote] = useState<PublicQuote | null>(null);
   const [quoteNote, setQuoteNote] = useState<string | null>(null);
+  const [days, setDays] = useState(7);
+  const [use, setUse] = useState<UseKey>("regular");
 
   useEffect(() => {
     setHasWallet(provider() !== null);
@@ -326,10 +333,15 @@ export function Dashboard() {
   const balance = hasSim ? account?.balanceUsd ?? null : null;
   const cheapest = quote?.cheapest ?? null;
   const dearest = quote && quote.networks.length > 0 ? quote.networks[quote.networks.length - 1]! : null;
+  const spread = Boolean(cheapest && dearest && dearest.perGbUsd > cheapest.perGbUsd);
   const payDollars = Number(formatUnits(amountUnits, 6));
-  // what a number of dollars buys where they are
-  const gbFor = (dollars: number, perGb: number) => (perGb > 0 ? dollars / perGb : 0);
+  const gbFor = (dollars: number) => (cheapest && cheapest.perGbUsd > 0 ? dollars / cheapest.perGbUsd : 0);
   const place = country ? countryName(country) : "";
+  const focus = country ? CENTROIDS[country] ?? null : null;
+
+  const tripGb = days * USE[use].gb;
+  const tripDollars = cheapest ? Math.max(2, Math.ceil(tripGb * cheapest.perGbUsd)) : 0;
+  const sliderValue = Math.min(100, Math.max(2, Math.round(payDollars) || 2));
 
   const stepText: Record<Step, string> = {
     idle: "", done: "",
@@ -351,6 +363,56 @@ export function Dashboard() {
     </header>
   );
 
+  // The globe: pick a place, it turns to face it and shows what data costs there.
+  const world = (
+    <section className="stage" aria-label="Prices by country">
+      <Globe mode="stage" focus={focus} />
+      <div className="stage-top">
+        <h1 className="stage-title">
+          Data in{" "}
+          <span className="stage-pick">
+            <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
+              <option value="" disabled>a country</option>
+              {countries.map((c) => (
+                <option key={c.code} value={c.code}>{c.name}</option>
+              ))}
+            </select>
+          </span>
+        </h1>
+      </div>
+      <div className="stage-bottom">
+        {!country && <p className="stage-note">Choose a country and the globe will take you there.</p>}
+        {country && !quote && <p className="stage-note">{quoteNote ?? `Finding prices in ${place}.`}</p>}
+        {quote && cheapest && (
+          <>
+            <div className="stage-price">
+              <p className="stage-num">
+                {usd(cheapest.perGbUsd)}
+                <span>per GB</span>
+              </p>
+              <p className="stage-sub">
+                {balance !== null
+                  ? `Your ${usd(balance)} is about ${gbText(gbFor(balance))} GB here.`
+                  : `$10 is about ${gbText(gbFor(10))} GB here.`}
+              </p>
+            </div>
+            <ul className="nets">
+              {quote.networks.map((n) => (
+                <li key={n.operator}>
+                  <span className="nets-name">{n.operator}</span>
+                  <span className="nets-bar" aria-hidden="true">
+                    <i style={{ width: `${Math.max(8, (cheapest.perGbUsd / n.perGbUsd) * 100)}%` }} />
+                  </span>
+                  <span className="nets-price">{usd(n.perGbUsd)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </section>
+  );
+
   const card = (
     <section className="simcard" aria-label="Your data account">
       <div className="simcard-top">
@@ -362,39 +424,28 @@ export function Dashboard() {
       <p className="simcard-amount">{hasSim ? (balance === null ? "…" : usd(balance)) : "$0.00"}</p>
       <div className="simcard-foot">
         <span>Data balance</span>
-        {balance !== null && cheapest && (
-          <span>about {gbText(gbFor(balance, cheapest.perGbUsd))} GB in {place}</span>
+        {stage === "in" && (
+          <span>
+            {account?.usedUsd ? `${usd(account.usedUsd)} used · ` : ""}
+            {walletUsdg === null ? "" : `${walletUsdg.toFixed(2)} USDG in wallet`}
+          </span>
         )}
       </div>
     </section>
-  );
-
-  const stats = stage === "in" && (
-    <div className="stats">
-      <div>
-        <span>Used so far</span>
-        <strong>{account?.usedUsd == null ? "$0.00" : usd(account.usedUsd)}</strong>
-      </div>
-      <div>
-        <span>In your wallet</span>
-        <strong>{walletUsdg === null ? "…" : `${walletUsdg.toFixed(2)} USDG`}</strong>
-      </div>
-    </div>
   );
 
   const start = stage !== "in" && (
     <section className="panel">
       {hasWallet === false ? (
         <>
-          <h1>Open Vado in your wallet</h1>
+          <h2 className="panel-title">Open Vado in your wallet</h2>
           <p className="muted">
-            This page needs a crypto wallet. On a phone, open vado.digital inside your wallet app's built-in browser.
+            Buying needs a crypto wallet. On a phone, open vado.digital inside your wallet app's built-in browser.
           </p>
           <a className="btn btn-primary btn-wide" href="https://metamask.app.link/dapp/vado.digital/app">Open in MetaMask</a>
         </>
       ) : (
         <>
-          <h1>{stage === "connect" ? "Your data account" : "One signature to open it"}</h1>
           <ol className="path">
             <li className={stage === "connect" ? "is-now" : "is-done"}>Connect your wallet</li>
             <li className={stage === "signin" ? "is-now" : ""}>Sign in. It's free and moves no funds</li>
@@ -427,7 +478,7 @@ export function Dashboard() {
         <li>Install it, and name the line Vado when your phone asks.</li>
         <li>Turn on Data Roaming for the Vado line.</li>
         <li>
-          {cheapest && dearest && dearest.perGbUsd > cheapest.perGbUsd
+          {spread && cheapest
             ? `In ${place}, choose ${cheapest.operator} in network settings. It costs the least.`
             : "Set the Vado line as your mobile data line when you travel."}
         </li>
@@ -435,7 +486,7 @@ export function Dashboard() {
     </section>
   );
 
-  const payPanel = stage === "in" && (
+  const load = stage === "in" && (
     <section className="panel">
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={mode === "self"} className={mode === "self" ? "is-on" : ""} onClick={() => setMode("self")}>
@@ -445,13 +496,6 @@ export function Dashboard() {
           Send data
         </button>
       </div>
-
-      {mode === "self" && !hasSim && (
-        <p className="muted">
-          One eSIM for every country we cover. Choose how much data balance to start with.
-          {account && account.heldUsd > 0 ? ` You also have ${usd(account.heldUsd)} waiting from a gift.` : ""}
-        </p>
-      )}
 
       {mode === "send" && (
         <>
@@ -466,28 +510,64 @@ export function Dashboard() {
         </>
       )}
 
-      <div className="packs" role="group" aria-label="Amount">
+      <div className="amount">
+        <label className="amount-big">
+          <span>$</span>
+          <input
+            inputMode="decimal" aria-label="Amount in dollars" value={amount}
+            style={{ width: `${Math.max(1, amount.length) + 0.4}ch` }}
+            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, "").slice(0, 6))}
+          />
+        </label>
+        <p className="amount-gb">
+          {cheapest && payDollars > 0
+            ? `about ${gbText(gbFor(payDollars))} GB in ${place}`
+            : account && account.heldUsd > 0 && !hasSim
+              ? `plus ${usd(account.heldUsd)} waiting from a gift`
+              : "of data balance"}
+        </p>
+      </div>
+      <input
+        className="slider" type="range" min={2} max={100} step={1} value={sliderValue} aria-label="Amount"
+        style={{ ["--fill" as string]: `${((sliderValue - 2) / 98) * 100}%` }}
+        onChange={(e) => setAmount(e.target.value)}
+      />
+      <div className="presets" role="group" aria-label="Quick amounts">
         {PACKS.map((p) => (
-          <button key={p} className={`pack${amount === String(p) ? " is-on" : ""}`} aria-pressed={amount === String(p)} onClick={() => setAmount(String(p))}>
+          <button key={p} className={amount === String(p) ? "is-on" : ""} aria-pressed={amount === String(p)} onClick={() => setAmount(String(p))}>
             ${p}
           </button>
         ))}
-        <label className={`pack pack-custom${PACKS.map(String).includes(amount) ? "" : " is-on"}`}>
-          {!PACKS.map(String).includes(amount) && <span>$</span>}
-          <input
-            inputMode="decimal" aria-label="Another amount in dollars" placeholder="Other"
-            value={PACKS.map(String).includes(amount) ? "" : amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-          />
-        </label>
       </div>
 
-      {cheapest && payDollars > 0 && (
-        <p className="gets">
-          About {gbText(gbFor(payDollars, cheapest.perGbUsd))} GB in {place}
-          {dearest && dearest.perGbUsd > cheapest.perGbUsd ? ` on ${cheapest.operator}` : ""}.
-        </p>
-      )}
+      <details className="planner">
+        <summary>Not sure how much? Plan it by trip</summary>
+        <div className="planner-row">
+          <div className="stepper" role="group" aria-label="Trip length in days">
+            <button onClick={() => setDays((d) => Math.max(1, d - 1))} aria-label="One day less">−</button>
+            <span>{days} {days === 1 ? "day" : "days"}</span>
+            <button onClick={() => setDays((d) => Math.min(90, d + 1))} aria-label="One day more">+</button>
+          </div>
+          <div className="seg" role="group" aria-label="How much you use">
+            {(Object.keys(USE) as UseKey[]).map((k) => (
+              <button key={k} className={use === k ? "is-on" : ""} aria-pressed={use === k} onClick={() => setUse(k)}>
+                {USE[k].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {cheapest ? (
+          <div className="planner-out">
+            <p>
+              {USE[use].label} use, like {USE[use].hint}, is roughly {gbText(tripGb)} GB over {days} {days === 1 ? "day" : "days"}.
+              In {place} that's about {usd(tripDollars)}.
+            </p>
+            <button className="btn btn-ghost" onClick={() => setAmount(String(tripDollars))}>Use ${tripDollars}</button>
+          </div>
+        ) : (
+          <p className="muted">Choose a country on the globe first.</p>
+        )}
+      </details>
 
       <dl className="sum">
         <div><dt>Data balance</dt><dd>{usd(payDollars)}</dd></div>
@@ -516,48 +596,6 @@ export function Dashboard() {
           : step === "done" ? "Done. Your balance is updated."
           : ""}
       </p>
-    </section>
-  );
-
-  const rates = (
-    <section className="panel">
-      <div className="panel-head">
-        <h2 className="panel-title">Prices where you are</h2>
-        <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
-          <option value="" disabled>Choose a country</option>
-          {countries.map((c) => (
-            <option key={c.code} value={c.code}>{c.name}</option>
-          ))}
-        </select>
-      </div>
-      {!country && <p className="muted">Pick a country to see what data costs there.</p>}
-      {country && !quote && <p className="muted">{quoteNote ?? `Getting prices for ${place}.`}</p>}
-      {quote && cheapest && (
-        <>
-          <p className="rate-big">
-            {usd(cheapest.perGbUsd)}
-            <span> per GB on {cheapest.operator}</span>
-          </p>
-          <ul className="nets">
-            {quote.networks.map((n) => {
-              const share = cheapest.perGbUsd / n.perGbUsd;
-              return (
-                <li key={n.operator}>
-                  <span className="nets-name">{n.operator}</span>
-                  <span className="nets-bar" aria-hidden="true"><i style={{ width: `${Math.max(8, share * 100)}%` }} /></span>
-                  <span className="nets-price">{usd(n.perGbUsd)}</span>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="muted small">
-            {dearest && dearest.perGbUsd > cheapest.perGbUsd
-              ? `Longer bar means more data for your money. Phones pick the strongest signal, so choose ${cheapest.operator} yourself.`
-              : "Every network here costs the same."}
-            {quote.source === "snapshot" ? ` Sample prices from ${quote.asOf}.` : ""}
-          </p>
-        </>
-      )}
     </section>
   );
 
@@ -599,16 +637,13 @@ export function Dashboard() {
     <>
       {bar}
       <main className="appmain">
-        <div className="col col-side">
+        <div className="col col-world">{world}</div>
+        <div className="col">
           {card}
-          {stats}
+          {note && <p className="note" role="status">{note}</p>}
           {start}
           {esim}
-        </div>
-        <div className="col">
-          {note && <p className="note" role="status">{note}</p>}
-          {payPanel}
-          {rates}
+          {load}
           {activity}
         </div>
       </main>

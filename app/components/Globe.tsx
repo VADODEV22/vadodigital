@@ -27,8 +27,17 @@ function vec(lat: number, lon: number): Vec {
   return [Math.cos(p) * Math.sin(l), Math.sin(p), Math.cos(p) * Math.cos(l)];
 }
 
-export function Globe() {
+interface GlobeProps {
+  /** hero: big, cropped by the page edge, always turning. stage: centred, turns to face `focus`. */
+  mode?: "hero" | "stage";
+  /** [lat, lon] to turn towards and mark with a pin. */
+  focus?: [number, number] | null;
+}
+
+export function Globe({ mode = "hero", focus = null }: GlobeProps) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -56,7 +65,8 @@ export function Globe() {
     let land = new Float32Array(0);
     let w = 0, h = 0, dpr = 1, raf = 0, visible = true;
     let yaw = -0.2, vel = 0, dragging = false, lastX = 0;
-    const tilt = 0.4, ct = Math.cos(tilt), st = Math.sin(tilt);
+    let tilt = 0.4;
+    let seenFocus: string | null = null;
     const t0 = performance.now();
     let last = t0;
 
@@ -85,19 +95,36 @@ export function Globe() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const time = (now - t0) / 1000;
-      if (!reduce) {
-        if (!dragging) yaw += (0.075 + vel) * dt * (visible ? 1 : 0);
-        vel *= 0.94;
+      const f = focusRef.current;
+      const fKey = f ? `${f[0]},${f[1]}` : null;
+      if (f && !dragging) {
+        // turn the short way round to face the chosen place
+        let target = (-f[1] * Math.PI) / 180;
+        while (target - yaw > Math.PI) target -= Math.PI * 2;
+        while (target - yaw < -Math.PI) target += Math.PI * 2;
+        const tiltTo = Math.max(-0.45, Math.min(0.75, ((f[0] * Math.PI) / 180) * 0.75));
+        const k = reduce || seenFocus === null ? 1 : Math.min(1, dt * 2.6);
+        yaw += (target - yaw) * k;
+        tilt += (tiltTo - tilt) * k;
+        if (!reduce) yaw += Math.sin(time * 0.35) * 0.0006; // a breath of movement once it has settled
+      } else if (!reduce && !dragging) {
+        yaw += (0.075 + vel) * dt * (visible ? 1 : 0);
       }
+      seenFocus = fKey;
+      vel *= 0.94;
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
       const intro = reduce ? 1 : Math.min(1, time / 1.6);
       const ease = 1 - Math.pow(1 - intro, 3);
       const arcsIn = reduce ? 1 : Math.max(0, Math.min(1, (time - 0.9) / 1.4));
 
       // where the globe sits: big and cropped by the bottom edge
       const wide = w >= 900;
-      const R = (wide ? Math.min(h * 0.58, w * 0.29) : Math.min(w * 0.5, h * 0.66)) * (0.95 + 0.05 * ease);
-      const cx = wide ? w * 0.74 : w / 2;
-      const cy = wide ? h * 0.56 + R * 0.12 : h * 0.4 + R * 0.5;
+      const stage = mode === "stage";
+      const R = (stage
+        ? (w < 700 ? Math.min(w * 0.4, h * 0.27) : Math.min(w * 0.4, h * 0.36))
+        : wide ? Math.min(h * 0.58, w * 0.29) : Math.min(w * 0.5, h * 0.66)) * (0.95 + 0.05 * ease);
+      const cx = stage ? w / 2 : wide ? w * 0.74 : w / 2;
+      const cy = stage ? h * (w < 700 ? 0.36 : 0.47) : wide ? h * 0.56 + R * 0.12 : h * 0.4 + R * 0.5;
 
       const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw);
       const rot = (x: number, y: number, z: number): Vec => {
@@ -220,6 +247,30 @@ export function Globe() {
           ctx!.beginPath(); ctx!.arc(sx, sy, lw * 1.7, 0, Math.PI * 2); ctx!.fill();
         }
       }
+      // the pin on the chosen place
+      if (f) {
+        const v = vec(f[0], f[1]);
+        const p = rot(v[0], v[1], v[2]);
+        if (p[2] > 0) {
+          const sx = cx + R * p[0], sy = cy - R * p[1];
+          const u = Math.max(2, R * 0.012);
+          for (let ring = 0; ring < 2; ring++) {
+            const ph = reduce ? 0.4 + ring * 0.3 : (time * 0.6 + ring * 0.5) % 1;
+            ctx!.beginPath();
+            ctx!.arc(sx, sy, u * (2 + 9 * ph), 0, Math.PI * 2);
+            ctx!.strokeStyle = `rgba(${INDIGO_LIGHT},${0.8 * (1 - ph)})`;
+            ctx!.lineWidth = Math.max(1, u * 0.45);
+            ctx!.stroke();
+          }
+          const g = ctx!.createRadialGradient(sx, sy, 0, sx, sy, u * 7);
+          g.addColorStop(0, `rgba(${INDIGO_BRIGHT},0.95)`);
+          g.addColorStop(1, `rgba(${INDIGO_BRIGHT},0)`);
+          ctx!.fillStyle = g;
+          ctx!.beginPath(); ctx!.arc(sx, sy, u * 7, 0, Math.PI * 2); ctx!.fill();
+          ctx!.fillStyle = `rgb(${PAPER})`;
+          ctx!.beginPath(); ctx!.arc(sx, sy, u * 1.5, 0, Math.PI * 2); ctx!.fill();
+        }
+      }
       ctx!.globalAlpha = 1;
     }
 
@@ -261,7 +312,7 @@ export function Globe() {
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
     };
-  }, []);
+  }, [mode]);
 
   return <canvas ref={ref} className="globe" aria-hidden="true" />;
 }

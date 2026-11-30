@@ -197,12 +197,93 @@ h3 { font-weight: 500; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.06; l
 .linkbtn { font: inherit; font-size: 16px; color: var(--muted); background: none; border: 0; padding: 8px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 .linkbtn:hover { color: var(--ink); }
 .appmain { max-width: 640px; margin: 0 auto; padding: 4px var(--pad) 80px; display: grid; gap: 14px; align-items: start; }
-.col { display: grid; gap: 14px; min-width: 0; }
+/* phone: one stream, in the order that matters: balance, the globe, then the rest */
+.col { display: contents; }
+.col > * { order: 3; min-width: 0; }
+.col > .simcard { order: 1; }
+.col > .stage, .col > .note { order: 2; }
 @media (min-width: 900px) {
-  .appmain { max-width: 1500px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; }
+  .col { display: grid; gap: 14px; min-width: 0; }
+  .col > *, .col > .simcard, .col > .stage, .col > .note { order: 0; }
+  .appmain { max-width: 1700px; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; }
   .col { gap: 24px; }
-  .col-side { position: sticky; top: 24px; }
+  .col-world { position: sticky; top: 24px; }
 }
+
+/* the globe stage */
+.stage {
+  position: relative; overflow: hidden;
+  background: var(--graphite); color: var(--paper);
+  border-radius: 32px;
+  height: 620px;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.stage .globe { position: absolute; inset: 0; height: 100%; }
+.stage-top, .stage-bottom { position: relative; z-index: 2; padding: clamp(20px, 3vw, 34px); pointer-events: none; }
+.stage-top select, .stage-bottom a { pointer-events: auto; }
+.stage-title { font-size: clamp(30px, 6vw, 46px); font-weight: 500; line-height: 1.05; letter-spacing: -0.035em; }
+.stage-pick { position: relative; display: inline-block; max-width: 100%; }
+.stage-pick select {
+  font: inherit; color: var(--indigo-soft); background: transparent; border: 0; cursor: pointer;
+  appearance: none; -webkit-appearance: none; max-width: 100%;
+  padding: 0 0.9em 2px 0; border-bottom: 2px dashed rgba(163, 186, 254, 0.5);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a3bafe' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.1em center; background-size: 0.5em;
+}
+.stage-pick select option { color: var(--graphite); font-size: 18px; }
+.stage-bottom { display: grid; gap: 18px; background: linear-gradient(to top, rgba(31, 30, 28, 0.94) 55%, rgba(31, 30, 28, 0)); padding-top: 70px; }
+.stage-note { color: #c9c6be; font-size: 20px; }
+.stage-num { font-size: clamp(52px, 11vw, 84px); font-weight: 500; line-height: 0.9; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.stage-num span { font-size: 20px; letter-spacing: 0; font-weight: 400; color: #c9c6be; margin-left: 10px; }
+.stage-sub { margin-top: 10px; color: var(--indigo-soft); font-size: 20px; }
+.stage .nets-bar { background: rgba(242, 241, 236, 0.14); }
+.stage .nets-bar i { background: var(--indigo-soft); }
+.stage .nets-name { color: #d9d6ce; }
+@media (min-width: 900px) {
+  .stage { height: calc(100svh / 0.7 - 150px); min-height: 760px; }
+  .stage-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 40px; }
+}
+
+/* amount picker */
+.amount { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 6px 0 2px; }
+.amount-big { display: inline-flex; align-items: baseline; font-size: clamp(64px, 16vw, 88px); font-weight: 500; line-height: 1; letter-spacing: -0.05em; cursor: text; }
+.amount-big span { color: var(--slate); }
+.amount-big input { font: inherit; color: inherit; letter-spacing: inherit; border: 0; background: transparent; outline: none; padding: 0; min-width: 1.4ch; max-width: 5.5ch; }
+.amount-big:focus-within { color: var(--indigo); }
+.amount-gb { color: var(--indigo); font-weight: 500; font-size: 20px; }
+.slider {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent; cursor: pointer; margin: 0;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 10px; border-radius: 999px;
+  background: linear-gradient(to right, var(--indigo) var(--fill, 0%), var(--stone-lo) var(--fill, 0%));
+}
+.slider::-moz-range-track { height: 10px; border-radius: 999px; background: var(--stone-lo); }
+.slider::-moz-range-progress { height: 10px; border-radius: 999px; background: var(--indigo); }
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; margin-top: -10px;
+  background: var(--paper-hi); border: 3px solid var(--indigo); box-shadow: 0 2px 8px rgba(31, 30, 28, 0.18);
+}
+.slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--paper-hi); border: 3px solid var(--indigo); }
+.presets { display: flex; gap: 8px; }
+.presets button {
+  font: inherit; font-weight: 500; flex: 1; min-height: 44px; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid var(--stone); background: transparent; color: var(--ink);
+}
+.presets button:hover { border-color: var(--indigo); }
+.presets button.is-on { background: var(--graphite); border-color: var(--graphite); color: var(--paper); }
+.planner { border-top: 1px solid var(--stone); padding-top: 14px; display: grid; gap: 14px; }
+.planner summary { cursor: pointer; font-weight: 500; color: var(--indigo); }
+.planner[open] summary { margin-bottom: 14px; }
+.planner-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.stepper { display: inline-flex; align-items: center; border: 1.5px solid var(--stone); border-radius: 999px; overflow: hidden; }
+.stepper button { font: inherit; font-size: 22px; width: 46px; height: 46px; border: 0; background: transparent; cursor: pointer; color: var(--ink); }
+.stepper button:hover { background: var(--stone-lo); }
+.stepper span { min-width: 5.2em; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; background: var(--stone-lo); border-radius: 999px; padding: 4px; flex: 1 1 auto; }
+.seg button { font: inherit; font-weight: 500; flex: 1; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.seg button.is-on { background: var(--paper-hi); color: var(--ink); box-shadow: 0 1px 3px rgba(31, 30, 28, 0.12); }
+.planner-out { margin-top: 14px; display: grid; gap: 12px; justify-items: start; }
 
 .simcard {
   position: relative; overflow: hidden;
