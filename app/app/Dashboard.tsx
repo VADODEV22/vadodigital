@@ -6,11 +6,11 @@ import {
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
 import { erc20Abi, vadoPayAbi } from "../../lib/abi.ts";
-import { CENTROIDS } from "../../lib/centroids.ts";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
 import { signInMessage } from "../../lib/signin.ts";
-import { Globe } from "../components/Globe.tsx";
+import { ReachBars, UsageBars } from "../components/Charts.tsx";
+import { WorldMap } from "../components/WorldMap.tsx";
 import { SimMark } from "../components/SimMark.tsx";
 
 interface Activity {
@@ -31,12 +31,14 @@ interface Status {
 }
 interface Account {
   wallet: string;
-  sim: { installUrl: string | null; qr: string | null } | null;
+  sim: { installUrl: string | null; qr: string | null; last4?: string; createdAt?: string } | null;
   balanceUsd?: number | null;
   usedUsd?: number | null;
   heldUsd: number;
   activity?: Activity[];
+  usage?: { d: string; usd: number }[];
 }
+type View = "overview" | "load" | "send" | "esim" | "activity" | "help";
 type Step = "idle" | "approve" | "pay" | "deliver" | "done";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -85,6 +87,8 @@ export function Dashboard() {
   const [country, setCountry] = useState("");
   const [quote, setQuote] = useState<PublicQuote | null>(null);
   const [quoteNote, setQuoteNote] = useState<string | null>(null);
+  const [view, setView] = useState<View>("overview");
+  const [prices, setPrices] = useState<Record<string, number>>({});
   const [days, setDays] = useState(7);
   const [use, setUse] = useState<UseKey>("regular");
 
@@ -98,6 +102,22 @@ export function Dashboard() {
       })
       .catch(() => setNote("Couldn't reach Vado. Check your connection and reload."));
   }, []);
+
+  // every country's cheapest price, for the map
+  useEffect(() => {
+    fetch("/api/rates/all")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b: { prices?: Record<string, number> } | null) => b?.prices && setPrices(b.prices))
+      .catch(() => {});
+  }, []);
+
+  function go(v: View) {
+    setView(v);
+    if (v === "send") setMode("send");
+    if (v === "load") setMode("self");
+    setStep((st) => (st === "done" ? "idle" : st));
+    window.scrollTo({ top: 0 });
+  }
 
   // prices for the chosen country
   useEffect(() => {
@@ -337,11 +357,17 @@ export function Dashboard() {
   const payDollars = Number(formatUnits(amountUnits, 6));
   const gbFor = (dollars: number) => (cheapest && cheapest.perGbUsd > 0 ? dollars / cheapest.perGbUsd : 0);
   const place = country ? countryName(country) : "";
-  const focus = country ? CENTROIDS[country] ?? null : null;
 
   const tripGb = days * USE[use].gb;
   const tripDollars = cheapest ? Math.max(2, Math.ceil(tripGb * cheapest.perGbUsd)) : 0;
   const sliderValue = Math.min(100, Math.max(2, Math.round(payDollars) || 2));
+
+  // how far a sum goes in a few well-travelled places, plus the chosen one
+  const reachDollars = balance && balance > 0 ? balance : 10;
+  const reach = [country, "US", "GB", "AE", "ZA", "FR", "TR", "JP", "GH", "KE"]
+    .filter((c, i, all) => c && prices[c] !== undefined && all.indexOf(c) === i)
+    .slice(0, 6)
+    .map((c) => ({ code: c, name: countryName(c), gb: reachDollars / prices[c]!, picked: c === country }));
 
   const stepText: Record<Step, string> = {
     idle: "", done: "",
@@ -351,90 +377,43 @@ export function Dashboard() {
   };
   const stepIndex = { idle: -1, approve: 0, pay: 1, deliver: 2, done: 3 }[step];
 
-  const bar = (
-    <header className="appbar">
-      <a className="appbar-logo" href="/" aria-label="Vado home"><SimMark size={32} /></a>
-      {wallet && (
-        <div className="appbar-right">
-          <span className="chip">{short(wallet)}</span>
-          {signedIn && <button className="linkbtn" onClick={signOut}>Sign out</button>}
+  const NAV: { id: View; label: string; icon: string }[] = [
+    { id: "overview", label: "Overview", icon: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" },
+    { id: "load", label: hasSim ? "Top up" : "Get eSIM", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5v8m-4-4h8" },
+    { id: "send", label: "Send data", icon: "M21 3L10 14m11-11l-7 18-4-7-7-4z" },
+    { id: "esim", label: "My eSIM", icon: "M8 3h6l5 5v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm1 9h6v5H9z" },
+    { id: "activity", label: "Activity", icon: "M4 6h16M4 12h16M4 18h10" },
+    { id: "help", label: "Help", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm-2.5-11.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7m0 3h.01" },
+  ];
+  const Icon = ({ d }: { d: string }) => (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+
+  const side = (
+    <aside className="side">
+      <a className="side-logo" href="/" aria-label="Vado home"><SimMark size={36} /></a>
+      <div className="side-id">
+        <span className={`dot${signedIn ? " is-on" : ""}`} />
+        <div>
+          <strong>{wallet ? short(wallet) : "Not connected"}</strong>
+          <span>{hasSim ? "eSIM active" : signedIn ? "No eSIM yet" : wallet ? "Not signed in" : "Connect to start"}</span>
         </div>
-      )}
-    </header>
+      </div>
+      <nav className="side-nav" aria-label="Sections">
+        {NAV.map((n) => (
+          <button key={n.id} className={view === n.id ? "is-on" : ""} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
+            <Icon d={n.icon} />
+            <span>{n.label}</span>
+          </button>
+        ))}
+      </nav>
+      {signedIn && <button className="side-out" onClick={signOut}>Sign out</button>}
+    </aside>
   );
 
-  // The globe: pick a place, it turns to face it and shows what data costs there.
-  const world = (
-    <section className="stage" aria-label="Prices by country">
-      <Globe mode="stage" focus={focus} />
-      <div className="stage-top">
-        <h1 className="stage-title">
-          Data in{" "}
-          <span className="stage-pick">
-            <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
-              <option value="" disabled>a country</option>
-              {countries.map((c) => (
-                <option key={c.code} value={c.code}>{c.name}</option>
-              ))}
-            </select>
-          </span>
-        </h1>
-      </div>
-      <div className="stage-bottom">
-        {!country && <p className="stage-note">Choose a country and the globe will take you there.</p>}
-        {country && !quote && <p className="stage-note">{quoteNote ?? `Finding prices in ${place}.`}</p>}
-        {quote && cheapest && (
-          <>
-            <div className="stage-price">
-              <p className="stage-num">
-                {usd(cheapest.perGbUsd)}
-                <span>per GB</span>
-              </p>
-              <p className="stage-sub">
-                {balance !== null
-                  ? `Your ${usd(balance)} is about ${gbText(gbFor(balance))} GB here.`
-                  : `$10 is about ${gbText(gbFor(10))} GB here.`}
-              </p>
-            </div>
-            <ul className="nets">
-              {quote.networks.map((n) => (
-                <li key={n.operator}>
-                  <span className="nets-name">{n.operator}</span>
-                  <span className="nets-bar" aria-hidden="true">
-                    <i style={{ width: `${Math.max(8, (cheapest.perGbUsd / n.perGbUsd) * 100)}%` }} />
-                  </span>
-                  <span className="nets-price">{usd(n.perGbUsd)}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
-    </section>
-  );
-
-  const card = (
-    <section className="simcard" aria-label="Your data account">
-      <div className="simcard-top">
-        <SimMark size={30} title="" />
-        <span className={`pill${hasSim ? " is-live" : ""}`}>
-          {hasSim ? "Active" : stage === "in" ? "No eSIM yet" : "Not connected"}
-        </span>
-      </div>
-      <p className="simcard-amount">{hasSim ? (balance === null ? "…" : usd(balance)) : "$0.00"}</p>
-      <div className="simcard-foot">
-        <span>Data balance</span>
-        {stage === "in" && (
-          <span>
-            {account?.usedUsd ? `${usd(account.usedUsd)} used · ` : ""}
-            {walletUsdg === null ? "" : `${walletUsdg.toFixed(2)} USDG in wallet`}
-          </span>
-        )}
-      </div>
-    </section>
-  );
-
-  const start = stage !== "in" && (
+  const start = (
     <section className="panel">
       {hasWallet === false ? (
         <>
@@ -446,6 +425,7 @@ export function Dashboard() {
         </>
       ) : (
         <>
+          <h2 className="panel-title">{stage === "connect" ? "Start here" : "One signature to open it"}</h2>
           <ol className="path">
             <li className={stage === "connect" ? "is-now" : "is-done"}>Connect your wallet</li>
             <li className={stage === "signin" ? "is-now" : ""}>Sign in. It's free and moves no funds</li>
@@ -461,42 +441,109 @@ export function Dashboard() {
     </section>
   );
 
-  const esim = stage === "in" && hasSim && (
-    <section className="panel">
-      <h2 className="panel-title">Your eSIM</h2>
-      <div className="row">
-        {account?.sim?.installUrl && <a className="btn btn-primary" href={account.sim.installUrl}>Install on this iPhone</a>}
-        {account?.sim?.qr && (
-          <button className="btn btn-ghost" onClick={() => setShowQr((v) => !v)}>{showQr ? "Hide QR code" : "Show QR code"}</button>
-        )}
-      </div>
-      {showQr && account?.sim?.qr && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="qr" src={account.sim.qr} alt="QR code to install your Vado eSIM" />
+  const picker = (
+    <span className="pick">
+      <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
+        <option value="" disabled>a country</option>
+        {countries.map((c) => (
+          <option key={c.code} value={c.code}>{c.name}</option>
+        ))}
+      </select>
+    </span>
+  );
+
+  const networks = (
+    <section className="panel detail">
+      {!country && <p className="muted">Pick a country on the map to see its networks.</p>}
+      {country && !quote && <p className="muted">{quoteNote ?? `Finding prices in ${place}.`}</p>}
+      {quote && cheapest && (
+        <>
+          <div>
+            <p className="detail-label">Cheapest network in {place}</p>
+            <p className="detail-big">{cheapest.operator}</p>
+          </div>
+          <table className="nettable">
+            <thead>
+              <tr><th scope="col">Network</th><th scope="col">Per GB</th><th scope="col">Value</th></tr>
+            </thead>
+            <tbody>
+              {quote.networks.map((n) => (
+                <tr key={n.operator} className={n.perGbUsd === cheapest.perGbUsd ? "is-best" : ""}>
+                  <th scope="row">{n.operator}</th>
+                  <td>{usd(n.perGbUsd)}</td>
+                  <td><span className="meter" aria-label={`${Math.round((cheapest.perGbUsd / n.perGbUsd) * 100)}% of the best value`}><i style={{ width: `${Math.max(8, (cheapest.perGbUsd / n.perGbUsd) * 100)}%` }} /></span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {spread && (
+            <p className="muted small">Phones join the strongest signal, not the cheapest. Choose {cheapest.operator} in your network settings.</p>
+          )}
+        </>
       )}
-      <ol className="setup">
-        <li>Install it, and name the line Vado when your phone asks.</li>
-        <li>Turn on Data Roaming for the Vado line.</li>
-        <li>
-          {spread && cheapest
-            ? `In ${place}, choose ${cheapest.operator} in network settings. It costs the least.`
-            : "Set the Vado line as your mobile data line when you travel."}
-        </li>
-      </ol>
+      <dl className="kv">
+        <div><dt>eSIM</dt><dd>{hasSim ? `Active, ending ${account?.sim?.last4 ?? "…"}` : "None yet"}</dd></div>
+        <div><dt>Wallet</dt><dd>{wallet ? short(wallet) : "Not connected"}</dd></div>
+        <div><dt>In wallet</dt><dd>{walletUsdg === null ? "…" : `${walletUsdg.toFixed(2)} USDG`}</dd></div>
+        <div><dt>Network</dt><dd>{status?.chain.name ?? "…"}</dd></div>
+      </dl>
     </section>
   );
 
-  const load = stage === "in" && (
-    <section className="panel">
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={mode === "self"} className={mode === "self" ? "is-on" : ""} onClick={() => setMode("self")}>
-          {hasSim ? "Top up" : "Get eSIM"}
-        </button>
-        <button role="tab" aria-selected={mode === "send"} className={mode === "send" ? "is-on" : ""} onClick={() => setMode("send")}>
-          Send data
-        </button>
+  const overview = (
+    <div className="ov">
+      <div className="ov-main">
+        <header className="ov-head">
+          <h1 className="ov-title">Data in {picker}</h1>
+          {quote && <span className="badge">{quote.networks.length} {quote.networks.length === 1 ? "network" : "networks"}</span>}
+          {cheapest && <span className="ov-price">{usd(cheapest.perGbUsd)} per GB</span>}
+        </header>
+        <p className="muted ov-sub">Tap a country on the map to see what data costs there.</p>
+        <WorldMap prices={prices} selected={country} onSelect={setCountry} />
+        <div className="ov-charts">
+          <section className="panel">
+            <h2 className="panel-title">Data used per day</h2>
+            <UsageBars days={account?.usage ?? []} />
+          </section>
+          <section className="panel">
+            <h2 className="panel-title">How far {usd(reachDollars)} goes</h2>
+            <ReachBars items={reach} />
+          </section>
+        </div>
       </div>
+      <div className="ov-side">
+        <div className="tile tile-indigo">
+          <span>Data balance</span>
+          <strong>{hasSim ? (balance === null ? "…" : usd(balance)) : "$0.00"}</strong>
+        </div>
+        <div className="tile tile-stone">
+          <span>Used so far</span>
+          <strong>{account?.usedUsd == null ? "$0.00" : usd(account.usedUsd)}</strong>
+        </div>
+        {stage !== "in" ? start : (
+          <button className="btn btn-primary btn-wide" onClick={() => go("load")}>{hasSim ? "Top up" : "Get your eSIM"}</button>
+        )}
+        {networks}
+      </div>
+    </div>
+  );
 
+  const card = (
+    <section className="simcard" aria-label="Your data account">
+      <div className="simcard-top">
+        <SimMark size={30} title="" />
+        <span className={`pill${hasSim ? " is-live" : ""}`}>{hasSim ? "Active" : "No eSIM yet"}</span>
+      </div>
+      <p className="simcard-amount">{hasSim ? (balance === null ? "…" : usd(balance)) : "$0.00"}</p>
+      <div className="simcard-foot">
+        <span>Data balance</span>
+        <span>{walletUsdg === null ? "" : `${walletUsdg.toFixed(2)} USDG in wallet`}</span>
+      </div>
+    </section>
+  );
+
+  const load = (
+    <section className="panel">
       {mode === "send" && (
         <>
           <label className="field">
@@ -565,7 +612,7 @@ export function Dashboard() {
             <button className="btn btn-ghost" onClick={() => setAmount(String(tripDollars))}>Use ${tripDollars}</button>
           </div>
         ) : (
-          <p className="muted">Choose a country on the globe first.</p>
+          <p className="muted">Choose a country on the Overview map first.</p>
         )}
       </details>
 
@@ -599,10 +646,45 @@ export function Dashboard() {
     </section>
   );
 
-  const list = account?.activity ?? [];
-  const activity = stage === "in" && (
+  const esim = hasSim ? (
     <section className="panel">
-      <h2 className="panel-title">Activity</h2>
+      <div className="row">
+        {account?.sim?.installUrl && <a className="btn btn-primary" href={account.sim.installUrl}>Install on this iPhone</a>}
+        {account?.sim?.qr && (
+          <button className="btn btn-ghost" onClick={() => setShowQr((v) => !v)}>{showQr ? "Hide QR code" : "Show QR code"}</button>
+        )}
+      </div>
+      {showQr && account?.sim?.qr && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="qr" src={account.sim.qr} alt="QR code to install your Vado eSIM" />
+      )}
+      <ol className="setup">
+        <li>Install it, and name the line Vado when your phone asks.</li>
+        <li>Turn on Data Roaming for the Vado line.</li>
+        <li>
+          {spread && cheapest
+            ? `In ${place}, choose ${cheapest.operator} in network settings. It costs the least.`
+            : "Set the Vado line as your mobile data line when you travel."}
+        </li>
+      </ol>
+      <dl className="kv">
+        <div><dt>Status</dt><dd>Active</dd></div>
+        <div><dt>eSIM number</dt><dd>ending {account?.sim?.last4 ?? "…"}</dd></div>
+        {account?.sim?.createdAt && (
+          <div><dt>Issued</dt><dd>{new Date(account.sim.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</dd></div>
+        )}
+      </dl>
+    </section>
+  ) : (
+    <section className="panel">
+      <p className="muted">You don't have an eSIM yet. It's a one-time {fees ? usd(Number(formatUnits(fees.sim, 6))) : "fee"}, and it works in every country we cover.</p>
+      <button className="btn btn-primary btn-wide" onClick={() => go("load")}>Get your eSIM</button>
+    </section>
+  );
+
+  const list = account?.activity ?? [];
+  const activity = (
+    <section className="panel">
       {list.length === 0 ? (
         <p className="muted">Nothing yet. Your purchases, top-ups and gifts will show up here.</p>
       ) : (
@@ -615,9 +697,7 @@ export function Dashboard() {
                   {new Date(a.at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
                 </a>
               </div>
-              <span className="acts-amount">
-                {a.type === "gift_out" ? "−" : "+"}{usd(a.usd)}
-              </span>
+              <span className="acts-amount">{a.type === "gift_out" ? "−" : "+"}{usd(a.usd)}</span>
             </li>
           ))}
         </ul>
@@ -633,20 +713,58 @@ export function Dashboard() {
     </section>
   );
 
+  const help = (
+    <section className="panel faq">
+      <details open>
+        <summary>How do I install the eSIM?</summary>
+        <p>Open My eSIM and tap Install on this iPhone. On Android, show the QR code and scan it from another screen. Then turn on Data Roaming for the Vado line.</p>
+      </details>
+      <details>
+        <summary>Why does my phone show another network's name?</summary>
+        <p>Vado connects you through local carriers, so your phone shows the name of the network you're on in that country.</p>
+      </details>
+      <details>
+        <summary>How do I pay less for the same data?</summary>
+        <p>Prices differ by network. The Overview shows the cheapest one where you are. Pick it by hand in your phone's network settings, because phones choose the strongest signal.</p>
+      </details>
+      <details>
+        <summary>My balance looks out of date</summary>
+        <p>Usage reaches us a few minutes after it happens, so the balance runs slightly behind.</p>
+      </details>
+      <details>
+        <summary>I paid but nothing showed up</summary>
+        <p>Open Activity, choose "Paid but don't see it?" and paste the transaction hash from your wallet. Your payment is recorded on the chain and can always be finished.</p>
+      </details>
+      <p className="muted">Still stuck? Message <a href="https://x.com/vadodigital" rel="noopener">@vadodigital on X</a>.</p>
+    </section>
+  );
+
+  const TITLES: Record<View, string> = {
+    overview: "", load: hasSim ? "Top up" : "Get your eSIM", send: "Send data",
+    esim: "My eSIM", activity: "Activity", help: "Help",
+  };
+  const needsAccount = view === "load" || view === "send" || view === "esim" || view === "activity";
+
   return (
-    <>
-      {bar}
-      <main className="appmain">
-        <div className="col col-world">{world}</div>
-        <div className="col">
-          {card}
-          {note && <p className="note" role="status">{note}</p>}
-          {start}
-          {esim}
-          {load}
-          {activity}
-        </div>
+    <div className="dash">
+      {side}
+      <main className="dash-main">
+        {note && <p className="note" role="status">{note}</p>}
+        {view === "overview" ? overview : (
+          <div className="page">
+            <h1 className="page-title">{TITLES[view]}</h1>
+            {needsAccount && stage !== "in" ? start : (
+              <>
+                {(view === "load" || view === "send") && card}
+                {(view === "load" || view === "send") && load}
+                {view === "esim" && esim}
+                {view === "activity" && activity}
+                {view === "help" && help}
+              </>
+            )}
+          </div>
+        )}
       </main>
-    </>
+    </div>
   );
 }

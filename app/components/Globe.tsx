@@ -72,9 +72,11 @@ export function Globe({ mode = "hero", focus = null }: GlobeProps) {
 
     fetch("/land.json")
       .then((r) => r.json())
-      .then((flat: number[]) => {
-        const out = new Float32Array((flat.length / 2) * 3);
-        for (let i = 0, o = 0; i < flat.length; i += 2, o += 3) {
+      .then((data: { dots: number[] }) => {
+        // dots come as [lat*10, lon*10, countryIndex, ...]
+        const flat = data.dots;
+        const out = new Float32Array(flat.length);
+        for (let i = 0, o = 0; i < flat.length; i += 3, o += 3) {
           const v = vec(flat[i]! / 10, flat[i + 1]! / 10);
           out[o] = v[0]; out[o + 1] = v[1]; out[o + 2] = v[2];
         }

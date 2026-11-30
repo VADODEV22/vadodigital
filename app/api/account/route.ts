@@ -4,6 +4,7 @@ import { getActivity, getSim, keys } from "../../../lib/fulfil.ts";
 import { DEFAULT_FEE_BPS } from "../../../lib/pricing.ts";
 import { deps } from "../../../lib/server.ts";
 import { COOKIE, readToken } from "../../../lib/session.ts";
+import { dailyUse, recordUsage, type UsagePoint } from "../../../lib/usage.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,19 +29,26 @@ export async function GET() {
 
   let balanceUsd: number | null = null;
   let usedUsd: number | null = null;
+  const usageKey = `usage:${wallet}`;
+  let points = JSON.parse((await d.store.get(usageKey)) ?? "[]") as UsagePoint[];
   try {
     const live = await d.supplier.getSim(sim.iccid);
     balanceUsd = shown(live.balanceUsd);
     usedUsd = live.chargedUsd === null ? null : shown(live.chargedUsd);
+    if (live.chargedUsd !== null) {
+      points = recordUsage(points, new Date().toISOString().slice(0, 10), live.chargedUsd);
+      await d.store.set(usageKey, JSON.stringify(points)).catch(() => {});
+    }
   } catch {
     // balance is shown as unavailable; the eSIM details still load
   }
   return NextResponse.json({
     wallet,
-    sim: { installUrl: sim.installUrl, qr: sim.qr, createdAt: sim.createdAt },
+    sim: { installUrl: sim.installUrl, qr: sim.qr, createdAt: sim.createdAt, last4: sim.iccid.slice(-4) },
     balanceUsd,
     usedUsd,
     heldUsd: shown(heldCents / 100),
     activity,
+    usage: dailyUse(points).map((p) => ({ d: p.d, usd: shown(p.usd) })),
   });
 }
