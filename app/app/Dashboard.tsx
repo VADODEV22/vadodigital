@@ -10,6 +10,7 @@ import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
 import { signInMessage } from "../../lib/signin.ts";
 import { ReachBars, UsageBars } from "../components/Charts.tsx";
+import { CountryPicker } from "../components/CountryPicker.tsx";
 import { WorldMap } from "../components/WorldMap.tsx";
 import { SimMark } from "../components/SimMark.tsx";
 
@@ -394,13 +395,6 @@ export function Dashboard() {
   const side = (
     <aside className="side">
       <a className="side-logo" href="/" aria-label="Vado home"><SimMark size={36} /></a>
-      <div className="side-id">
-        <span className={`dot${signedIn ? " is-on" : ""}`} />
-        <div>
-          <strong>{wallet ? short(wallet) : "Not connected"}</strong>
-          <span>{hasSim ? "eSIM active" : signedIn ? "No eSIM yet" : wallet ? "Not signed in" : "Connect to start"}</span>
-        </div>
-      </div>
       <nav className="side-nav" aria-label="Sections">
         {NAV.map((n) => (
           <button key={n.id} className={view === n.id ? "is-on" : ""} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
@@ -442,14 +436,7 @@ export function Dashboard() {
   );
 
   const picker = (
-    <span className="pick">
-      <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
-        <option value="" disabled>a country</option>
-        {countries.map((c) => (
-          <option key={c.code} value={c.code}>{c.name}</option>
-        ))}
-      </select>
-    </span>
+    <CountryPicker countries={countries} value={country} onChange={setCountry} prices={prices} />
   );
 
   const networks = (
