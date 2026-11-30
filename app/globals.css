@@ -80,14 +80,11 @@ a { color: inherit; }
   background: var(--graphite);
   color: var(--paper);
   overflow: hidden;
-  display: flex; flex-direction: column;
+  display: grid; align-content: space-between; gap: 28px;
   min-height: 100svh;
+  padding: calc(70px + clamp(24px, 6vw, 56px)) 0 clamp(18px, 3vw, 36px);
 }
-.globe { display: block; width: 100%; touch-action: pan-y; cursor: grab; }
-.globe:active { cursor: grabbing; }
-.hero-copy { position: relative; z-index: 2; padding: calc(70px + clamp(28px, 7vw, 64px)) var(--pad) 0; pointer-events: none; }
-.hero-copy a { pointer-events: auto; }
-.hero .globe { order: 2; flex: 1; min-height: 78vw; margin-top: -4vw; }
+.hero-top { padding: 0 var(--pad); display: grid; gap: 22px; }
 h1 {
   font-weight: 500;
   font-size: clamp(40px, 11.5vw, 84px);
@@ -96,22 +93,36 @@ h1 {
 }
 h1 span { display: block; }
 .h1-soft { color: #b9c2ff; }
-.lede { margin-top: 22px; max-width: 30em; font-size: clamp(18px, 2.2vw, 21px); color: #e6e9ff; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.lede { max-width: 30em; font-size: clamp(18px, 2.2vw, 21px); color: #e6e9ff; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.hero-map { padding: 0 clamp(8px, 2vw, 40px); }
+
+/* the map inside the hero: no card, light dots on dark */
+.map.map-bare { background: none; border: 0; border-radius: 0; padding: 0; }
+.map.map-dark .map-key { color: #a9a69f; }
+.map.map-dark .map-pin i { background: var(--graphite); border-color: var(--paper); }
+.map.map-dark .map-pin::before, .map.map-dark .map-pin::after { background: rgba(163, 186, 254, 0.3); }
+.map.map-dark .map-tip { background: var(--paper); color: var(--graphite); }
+.map-readout { color: var(--paper); font-size: 20px; font-weight: 500; }
+.map.map-bare .map-foot { padding: 0 clamp(12px, 2vw, 32px); }
+.map.map-bare .map-view { border-radius: 0; display: grid; align-items: center; aspect-ratio: 1 / 1; }
 
 /* On computers the whole site is drawn at 70% so it feels lighter.
    Sizes that are divided by 0.7 below are ones that should stay as they were. */
 @media (min-width: 900px) {
   body { zoom: 0.7; }
   .wrap { max-width: 1560px; }
-  .appshell { min-height: calc(100svh / 0.7); }
-  .hero { display: block; height: calc(100svh / 0.7); min-height: 820px; max-height: 1400px; }
-  .hero .globe { position: absolute; inset: 0; height: 100%; min-height: 0; margin: 0; }
-  .hero-copy { position: absolute; left: 0; top: 0; width: 46%; padding: 190px 0 0 var(--pad); }
+  .hero { min-height: calc(100svh / 0.7); padding-top: 170px; gap: 40px; }
+  .hero-top { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 80px; align-items: end; }
   h1 { font-size: clamp(63px, 6.43vw, 108px); }
-  .lede { font-size: 30px; max-width: 26em; margin-top: 30px; }
-  .hero-actions { margin-top: 40px; gap: 16px; }
+  .lede { font-size: 30px; }
+  .hero-actions { margin-top: 34px; gap: 16px; }
   .hero-actions .btn { min-height: 72px; padding: 0 34px; font-size: 24px; }
+  .map.map-bare .map-view { aspect-ratio: auto; display: block; }
+  /* size the map so the whole hero fits one screen */
+  .hero-map { width: 100%; max-width: max(1100px, calc((100svh / 0.7 - 600px) * 2.535)); margin: 0 auto; }
+  .map-readout { font-size: 26px; }
+  .map.map-dark .map-key { font-size: 21px; }
 }
 
 /* ── sections ── */

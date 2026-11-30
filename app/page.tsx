@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { Globe } from "./components/Globe.tsx";
+import { HeroMap } from "./components/HeroMap.tsx";
 import { Nav } from "./components/Nav.tsx";
 import { RatesChecker } from "./components/RatesChecker.tsx";
 import { SimMark } from "./components/SimMark.tsx";
@@ -14,20 +14,24 @@ export default async function Home() {
     <>
       <Nav />
       <header className="hero">
-        <Globe />
-        <div className="hero-copy">
+        <div className="hero-top">
           <h1>
             <span className="h1-soft">Load once.</span>
             <span>Stay connected anywhere.</span>
           </h1>
-          <p className="lede">
-            Vado is a mobile data account you fund from your wallet. One eSIM, charged per megabyte, and
-            nothing expires.
-          </p>
-          <div className="hero-actions">
-            <a className="btn btn-primary" href="/app">Get your eSIM</a>
-            <a className="btn btn-outline" href="#rates">Check your rates</a>
+          <div className="hero-side">
+            <p className="lede">
+              Vado is a mobile data account you fund from your wallet. One eSIM, charged per megabyte, and
+              nothing expires.
+            </p>
+            <div className="hero-actions">
+              <a className="btn btn-primary" href="/app">Get your eSIM</a>
+              <a className="btn btn-outline" href="#rates">Check your rates</a>
+            </div>
           </div>
+        </div>
+        <div className="hero-map">
+          <HeroMap guess={guess} />
         </div>
       </header>
 

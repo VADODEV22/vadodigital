@@ -9,22 +9,35 @@ import { countryName } from "../../lib/countries.ts";
 
 const LAT_TOP = 84, LAT_BOTTOM = -58;
 const SPAN = LAT_TOP - LAT_BOTTOM;
-const COLORS = { cheap: "#3b4fd2", mid: "#7c8ce6", dear: "#b7c0f1", none: "#d3cfc5", picked: "#1f1e1c", hover: "#1e2e83" };
+const TONES = {
+  light: { cheap: "#3b4fd2", mid: "#7c8ce6", dear: "#b7c0f1", none: "#d3cfc5", picked: "#1f1e1c", hover: "#1e2e83" },
+  dark: { cheap: "#a3bafe", mid: "#6c80e6", dear: "#4353b4", none: "#474541", picked: "#f2f1ec", hover: "#ffffff" },
+};
+type ColorKey = keyof typeof TONES.light;
 
 interface Land { codes: string[]; dots: number[] }
 
 const px = (lon: number) => (lon + 180) / 360;
 const py = (lat: number) => (LAT_TOP - lat) / SPAN;
 
-export function WorldMap({ prices, selected, onSelect }: {
+export function WorldMap({ prices, selected, onSelect, tone = "light", bare = false, startZoom = 1, children }: {
   prices: Record<string, number>;
   selected: string;
   onSelect: (code: string) => void;
+  /** dark is for the landing hero, light for the dashboard */
+  tone?: "light" | "dark";
+  /** no card around it and no zoom buttons */
+  bare?: boolean;
+  startZoom?: number;
+  /** extra content for the footer row, next to the colour key */
+  children?: React.ReactNode;
 }) {
+  const COLORS = TONES[tone];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [land, setLand] = useState<Land | null>(null);
   const [hover, setHover] = useState<{ code: string; x: number; y: number } | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(startZoom);
+  useEffect(() => setZoom(startZoom), [startZoom]);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
@@ -57,19 +70,19 @@ export function WorldMap({ prices, selected, onSelect }: {
     ctx.clearRect(0, 0, size.w, size.h);
 
     const r = Math.max(0.8, (size.w / 360) * 0.52);
-    const groups: Record<keyof typeof COLORS, number[]> = { cheap: [], mid: [], dear: [], none: [], picked: [], hover: [] };
+    const groups: Record<ColorKey, number[]> = { cheap: [], mid: [], dear: [], none: [], picked: [], hover: [] };
     for (let i = 0; i < land.dots.length; i += 3) {
       const lat = land.dots[i]! / 10, lon = land.dots[i + 1]! / 10;
       if (lat < LAT_BOTTOM) continue;
       const code = land.codes[land.dots[i + 2]!] ?? "";
       const p = prices[code];
-      const key: keyof typeof COLORS =
+      const key: ColorKey =
         code && code === selected ? "picked"
           : code && code === hover?.code ? "hover"
           : p === undefined ? "none" : p <= bands.a ? "cheap" : p <= bands.b ? "mid" : "dear";
       groups[key].push(px(lon) * size.w, py(lat) * size.h);
     }
-    for (const key of Object.keys(groups) as (keyof typeof COLORS)[]) {
+    for (const key of Object.keys(groups) as ColorKey[]) {
       const g = groups[key];
       ctx.beginPath();
       for (let i = 0; i < g.length; i += 2) {
@@ -79,7 +92,7 @@ export function WorldMap({ prices, selected, onSelect }: {
       ctx.fillStyle = COLORS[key];
       ctx.fill();
     }
-  }, [land, prices, bands, selected, hover?.code, size, zoom]);
+  }, [land, prices, bands, selected, hover?.code, size, zoom, COLORS]);
 
   function countryAt(e: React.PointerEvent): { code: string; x: number; y: number } | null {
     const c = canvasRef.current;
@@ -107,7 +120,7 @@ export function WorldMap({ prices, selected, onSelect }: {
     : undefined;
 
   return (
-    <div className="map">
+    <div className={`map map-${tone}${bare ? " map-bare" : ""}`}>
       <div className="map-view">
         <div className="map-layer" style={transform}>
           <canvas
@@ -144,10 +157,11 @@ export function WorldMap({ prices, selected, onSelect }: {
           <li><i style={{ background: COLORS.dear }} />Pricier</li>
           <li><i style={{ background: COLORS.none }} />No coverage</li>
         </ul>
-        <div className="map-zoom" role="group" aria-label="Zoom">
+        {children}
+        {!bare && <div className="map-zoom" role="group" aria-label="Zoom">
           <button onClick={() => setZoom((z) => (z >= 2.6 ? 2.6 : z === 1 ? 1.8 : 2.6))} disabled={zoom >= 2.6} aria-label="Zoom in">+</button>
           <button onClick={() => setZoom((z) => (z <= 1 ? 1 : z > 2 ? 1.8 : 1))} disabled={zoom <= 1} aria-label="Zoom out">−</button>
-        </div>
+        </div>}
       </div>
     </div>
   );
