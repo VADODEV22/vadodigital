@@ -7,6 +7,7 @@ import {
 } from "viem";
 import { erc20Abi, vadoPayAbi } from "../../lib/abi.ts";
 import { signInMessage } from "../../lib/signin.ts";
+import { SimMark } from "../components/SimMark.tsx";
 
 interface Status {
   ready: boolean;
@@ -257,26 +258,49 @@ export function Dashboard() {
 
   // ── screens ──
 
+  const walletUsdg = usdg === null ? null : Number(formatUnits(usdg, 6));
+  const stage = !wallet ? "connect" : !signedIn ? "signin" : "in";
+
+  const bar = (
+    <header className="appbar">
+      <a className="appbar-logo" href="/" aria-label="Vado home"><SimMark size={32} /></a>
+      {wallet && <span className="chip">{short(wallet)}</span>}
+    </header>
+  );
+
+  const card = (
+    <section className="simcard" aria-label="Your data account">
+      <div className="simcard-top">
+        <SimMark size={30} title="" />
+        <span className={`pill${hasSim ? " is-live" : ""}`}>
+          {hasSim ? "Active" : stage === "in" ? "No eSIM yet" : "Not connected"}
+        </span>
+      </div>
+      <p className="simcard-amount">
+        {hasSim ? (account?.balanceUsd == null ? "…" : usd(account.balanceUsd)) : "$0.00"}
+      </p>
+      <div className="simcard-foot">
+        <span>Data balance</span>
+        <span>{walletUsdg === null ? "" : `${walletUsdg.toFixed(2)} USDG in wallet`}</span>
+      </div>
+    </section>
+  );
+
   if (hasWallet === false) {
     return (
-      <section className="panel">
-        <h1>Open Vado in your wallet</h1>
-        <p className="muted">
-          This page needs a crypto wallet. On a phone, open vado.digital inside your wallet app's built-in browser.
-        </p>
-        <a className="btn btn-solid" href="https://metamask.app.link/dapp/vado.digital/app">Open in MetaMask</a>
-      </section>
-    );
-  }
-
-  if (!wallet) {
-    return (
-      <section className="panel">
-        <h1>Your data account</h1>
-        <p className="muted">Connect a wallet on Robinhood Chain to buy an eSIM, top up or send data.</p>
-        <button className="btn btn-solid" onClick={connect} disabled={!status || hasWallet === null}>Connect wallet</button>
-        {note && <p className="note" role="status">{note}</p>}
-      </section>
+      <>
+        {bar}
+        <main className="appmain">
+          {card}
+          <section className="panel">
+            <h1>Open Vado in your wallet</h1>
+            <p className="muted">
+              This page needs a crypto wallet. On a phone, open vado.digital inside your wallet app's built-in browser.
+            </p>
+            <a className="btn btn-primary btn-wide" href="https://metamask.app.link/dapp/vado.digital/app">Open in MetaMask</a>
+          </section>
+        </main>
+      </>
     );
   }
 
@@ -286,29 +310,34 @@ export function Dashboard() {
     pay: "Confirm the payment in your wallet.",
     deliver: "Payment received. Setting up your data.",
   };
+  const stepIndex = { idle: -1, approve: 0, pay: 1, deliver: 2, done: 3 }[step];
 
   return (
     <>
-      <section className="panel">
-        <p className="who">
-          {short(wallet)}
-          <span>{usdg === null ? "" : `${Number(formatUnits(usdg, 6)).toFixed(2)} USDG in wallet`}</span>
-        </p>
+      {bar}
+      <main className="appmain">
+        {card}
 
-        {!signedIn ? (
-          <>
-            <h1>Sign in to see your account</h1>
-            <p className="muted">Your wallet will ask you to sign a message. It's free and moves no funds.</p>
-            <button className="btn btn-solid" onClick={signIn}>Sign in</button>
-          </>
-        ) : hasSim ? (
-          <>
-            <p className="balance">
-              {account?.balanceUsd == null ? "…" : usd(account.balanceUsd)}
-              <span>data balance</span>
-            </p>
+        {stage !== "in" && (
+          <section className="panel">
+            <h1>{stage === "connect" ? "Your data account" : "One signature to open it"}</h1>
+            <ol className="path">
+              <li className={stage === "connect" ? "is-now" : "is-done"}>Connect your wallet</li>
+              <li className={stage === "signin" ? "is-now" : ""}>Sign in. It's free and moves no funds</li>
+              <li>Get your eSIM and load data</li>
+            </ol>
+            {stage === "connect" ? (
+              <button className="btn btn-primary btn-wide" onClick={connect} disabled={!status || hasWallet === null}>Connect wallet</button>
+            ) : (
+              <button className="btn btn-primary btn-wide" onClick={signIn}>Sign in</button>
+            )}
+          </section>
+        )}
+
+        {stage === "in" && hasSim && (
+          <section className="panel">
             <div className="row">
-              {account?.sim?.installUrl && <a className="btn btn-solid" href={account.sim.installUrl}>Install on this iPhone</a>}
+              {account?.sim?.installUrl && <a className="btn btn-primary" href={account.sim.installUrl}>Install on this iPhone</a>}
               {account?.sim?.qr && (
                 <button className="btn btn-ghost" onClick={() => setShowQr((v) => !v)}>{showQr ? "Hide QR code" : "Show QR code"}</button>
               )}
@@ -318,90 +347,101 @@ export function Dashboard() {
               <img className="qr" src={account.sim.qr} alt="QR code to install your Vado eSIM" />
             )}
             <p className="muted small">
-              After installing, turn on Data Roaming for the Vado line. Balance updates a few minutes behind your usage.
+              After installing, turn on Data Roaming for the Vado line. Your balance updates a few minutes behind your usage.
             </p>
-          </>
-        ) : (
-          <>
-            <h1>Get your eSIM</h1>
-            <p className="muted">
-              One eSIM that works in every country we cover. Pick how much data balance to start with.
-              {account && account.heldUsd > 0 ? ` You also have ${usd(account.heldUsd)} waiting from a gift.` : ""}
-            </p>
-          </>
+          </section>
         )}
-      </section>
 
-      {signedIn && (
-        <section className="panel">
-          <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={mode === "self"} className={mode === "self" ? "is-on" : ""} onClick={() => setMode("self")}>
-              {hasSim ? "Top up" : "Buy eSIM"}
-            </button>
-            <button role="tab" aria-selected={mode === "send"} className={mode === "send" ? "is-on" : ""} onClick={() => setMode("send")}>
-              Send data
-            </button>
-          </div>
-
-          {mode === "send" && (
-            <>
-              <label className="field">
-                <span>Their wallet address</span>
-                <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="0x…" spellCheck={false} autoCapitalize="off" />
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={cover} onChange={(e) => setCover(e.target.checked)} />
-                <span>Pay for their eSIM too, in case they don't have one</span>
-              </label>
-            </>
-          )}
-
-          <div className="packs" role="group" aria-label="Amount">
-            {PACKS.map((p) => (
-              <button key={p} className={`pack${amount === String(p) ? " is-on" : ""}`} aria-pressed={amount === String(p)} onClick={() => setAmount(String(p))}>
-                ${p}
+        {stage === "in" && (
+          <section className="panel">
+            <div className="tabs" role="tablist">
+              <button role="tab" aria-selected={mode === "self"} className={mode === "self" ? "is-on" : ""} onClick={() => setMode("self")}>
+                {hasSim ? "Top up" : "Get eSIM"}
               </button>
-            ))}
-          </div>
-          <label className="field">
-            <span>Or another amount in dollars</span>
-            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} />
-          </label>
+              <button role="tab" aria-selected={mode === "send"} className={mode === "send" ? "is-on" : ""} onClick={() => setMode("send")}>
+                Send data
+              </button>
+            </div>
 
-          <dl className="sum">
-            <div><dt>Data balance</dt><dd>{usd(Number(formatUnits(amountUnits, 6)))}</dd></div>
-            {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
-            <div className="sum-total"><dt>You pay</dt><dd>{Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG</dd></div>
-          </dl>
+            {mode === "self" && !hasSim && (
+              <p className="muted">
+                One eSIM for every country we cover. Choose how much data balance to start with.
+                {account && account.heldUsd > 0 ? ` You also have ${usd(account.heldUsd)} waiting from a gift.` : ""}
+              </p>
+            )}
 
-          <button className="btn btn-solid btn-wide" onClick={pay} disabled={!canPay}>
-            {busy ? "Working…" : mode === "send" ? "Send data" : hasSim ? "Top up" : "Buy eSIM"}
-          </button>
+            {mode === "send" && (
+              <>
+                <label className="field">
+                  <span>Their wallet address</span>
+                  <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="0x…" spellCheck={false} autoCapitalize="off" />
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={cover} onChange={(e) => setCover(e.target.checked)} />
+                  <span>Pay for their eSIM too, in case they don't have one</span>
+                </label>
+              </>
+            )}
 
-          <p className="hint" role="status">
-            {busy ? stepText[step]
-              : !status?.ready ? `Buying isn't open yet. Still to set up: ${status?.missing.join(", ") ?? "…"}.`
-              : tooSmall && fees ? `The smallest amount is ${usd(Number(formatUnits(fees.min, 6)))}.`
-              : tooPoor ? "You don't have enough USDG in this wallet."
-              : badTo ? "Enter the wallet address to send to."
-              : step === "done" ? "Done. Your balance is updated."
-              : ""}
-          </p>
-        </section>
-      )}
+            <div className="packs" role="group" aria-label="Amount">
+              {PACKS.map((p) => (
+                <button key={p} className={`pack${amount === String(p) ? " is-on" : ""}`} aria-pressed={amount === String(p)} onClick={() => setAmount(String(p))}>
+                  ${p}
+                </button>
+              ))}
+              <label className={`pack pack-custom${PACKS.map(String).includes(amount) ? "" : " is-on"}`}>
+                {!PACKS.map(String).includes(amount) && <span>$</span>}
+                <input
+                  inputMode="decimal" aria-label="Another amount in dollars" placeholder="Other"
+                  value={PACKS.map(String).includes(amount) ? "" : amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                />
+              </label>
+            </div>
 
-      {note && <p className="note" role="status">{note}</p>}
+            <dl className="sum">
+              <div><dt>Data balance</dt><dd>{usd(Number(formatUnits(amountUnits, 6)))}</dd></div>
+              {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
+              <div className="sum-total"><dt>You pay</dt><dd>{Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG</dd></div>
+            </dl>
 
-      {signedIn && (
-        <details className="recover">
-          <summary>Paid but don't see it?</summary>
-          <p className="muted small">Paste the transaction hash from your wallet and we'll finish setting it up.</p>
-          <div className="row">
-            <input value={recoverHash} onChange={(e) => setRecoverHash(e.target.value)} placeholder="0x…" spellCheck={false} autoCapitalize="off" />
-            <button className="btn btn-ghost" onClick={recover} disabled={busy}>Find my payment</button>
-          </div>
-        </details>
-      )}
+            {busy && (
+              <ol className="progress" aria-label="Payment progress">
+                {["Approve", "Pay", "Set up"].map((label, i) => (
+                  <li key={label} className={i < stepIndex ? "is-done" : i === stepIndex ? "is-now" : ""}>{label}</li>
+                ))}
+              </ol>
+            )}
+
+            <button className="btn btn-primary btn-wide" onClick={pay} disabled={!canPay}>
+              {busy ? "Working…" : mode === "send" ? "Send data" : hasSim ? "Top up" : "Get eSIM"}
+            </button>
+
+            <p className="hint" role="status">
+              {busy ? stepText[step]
+                : !status?.ready ? `Buying isn't open yet. Still to set up: ${status?.missing.join(", ") ?? "…"}.`
+                : tooSmall && fees ? `The smallest amount is ${usd(Number(formatUnits(fees.min, 6)))}.`
+                : tooPoor ? "You don't have enough USDG in this wallet."
+                : badTo ? "Enter the wallet address to send to."
+                : step === "done" ? "Done. Your balance is updated."
+                : ""}
+            </p>
+          </section>
+        )}
+
+        {note && <p className="note" role="status">{note}</p>}
+
+        {stage === "in" && (
+          <details className="recover">
+            <summary>Paid but don't see it?</summary>
+            <p className="muted small">Paste the transaction hash from your wallet and we'll finish setting it up.</p>
+            <div className="row">
+              <input value={recoverHash} onChange={(e) => setRecoverHash(e.target.value)} placeholder="0x…" spellCheck={false} autoCapitalize="off" />
+              <button className="btn btn-ghost" onClick={recover} disabled={busy}>Find my payment</button>
+            </div>
+          </details>
+        )}
+      </main>
     </>
   );
 }

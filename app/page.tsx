@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
-import { Wordmark } from "./components/Wordmark.tsx";
+import { Globe } from "./components/Globe.tsx";
+import { Nav } from "./components/Nav.tsx";
 import { RatesChecker } from "./components/RatesChecker.tsx";
+import { SimMark } from "./components/SimMark.tsx";
 import { isCountryCode } from "../lib/countries.ts";
 
 export default async function Home() {
@@ -10,12 +12,9 @@ export default async function Home() {
 
   return (
     <>
+      <Nav />
       <header className="hero">
-        <div className="hero-art" aria-hidden="true" />
-        <nav className="nav">
-          <a className="nav-logo" href="/"><Wordmark color="#fff" /></a>
-          <a className="nav-link" href="/app">Open app</a>
-        </nav>
+        <Globe />
         <div className="hero-copy">
           <h1>
             <span className="h1-soft">Load once.</span>
@@ -26,8 +25,8 @@ export default async function Home() {
             nothing expires.
           </p>
           <div className="hero-actions">
-            <a className="btn btn-white" href="#rates">Check your rates</a>
-            <a className="btn btn-outline" href="/app">Open the app</a>
+            <a className="btn btn-primary" href="/app">Get your eSIM</a>
+            <a className="btn btn-outline" href="#rates">Check your rates</a>
           </div>
         </div>
       </header>
@@ -46,9 +45,9 @@ export default async function Home() {
           </div>
         </section>
 
-        <section className="band band-tint">
+        <section className="band band-stone">
           <div className="wrap">
-            <h2>How it works</h2>
+            <h2>Four steps, then you're online</h2>
             <ol className="steps">
               <li><span><strong>Connect your wallet.</strong> No email and no card.</span></li>
               <li><span><strong>Load a balance in USDG.</strong> Any amount from a couple of dollars.</span></li>
@@ -70,15 +69,22 @@ export default async function Home() {
             </div>
             <div>
               <h3>Send data like a token.</h3>
-              <p>Drop data to any wallet address. They claim it and get their own eSIM.</p>
+              <p>Drop data to any wallet address. They sign in and their eSIM is waiting.</p>
             </div>
+          </div>
+        </section>
+
+        <section className="cta">
+          <div className="wrap cta-in">
+            <p className="cta-line">One eSIM. One balance. Every trip after this one.</p>
+            <a className="btn btn-paper" href="/app">Get your eSIM</a>
           </div>
         </section>
       </main>
 
       <footer className="foot">
         <div className="wrap foot-in">
-          <div className="foot-logo"><Wordmark color="#fff" /></div>
+          <SimMark size={40} />
           <p>Built on Robinhood Chain.</p>
           <p className="foot-note">
             Network access comes through carrier partners, so your phone shows the local network's name.

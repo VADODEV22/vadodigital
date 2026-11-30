@@ -60,7 +60,7 @@ export function RatesChecker({ guess }: { guess: string | null }) {
             <option key={o.code} value={o.code}>{o.name}</option>
           ))}
         </select>
-        <button className="btn btn-solid" type="submit" disabled={!country}>Show rates</button>
+        <button className="btn btn-primary" type="submit" disabled={!country}>Show rates</button>
       </div>
     </form>
   );
@@ -71,7 +71,7 @@ export function RatesChecker({ guess }: { guess: string | null }) {
         <div className="ask">
           <p className="ask-line">Looks like you're in {name}. Is that right?</p>
           <div className="ask-actions">
-            <button className="btn btn-solid" onClick={() => void load(country)}>Yes, show rates</button>
+            <button className="btn btn-primary" onClick={() => void load(country)}>Yes, show rates</button>
             <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>Change country</button>
           </div>
         </div>
@@ -145,7 +145,7 @@ export function RatesChecker({ guess }: { guess: string | null }) {
 
           <div className="result-foot">
             <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>Check another country</button>
-            <a className="btn btn-solid" href="/app">Get your eSIM</a>
+            <a className="btn btn-primary" href="/app">Get your eSIM</a>
             <p className="fine">
               {state.quote.source === "snapshot" ? `Sample rates from ${state.quote.asOf}.` : "Rates update hourly."}
             </p>
