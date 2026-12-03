@@ -109,8 +109,11 @@ export function WorldMap({ prices, selected, onSelect, tone = "light", bare = fa
     }
     if (best < 0 || Math.sqrt(bestD) > 2.2 / 360) return null;
     const code = land.codes[land.dots[best + 2]!];
-    const host = c.parentElement!.parentElement!.getBoundingClientRect();
-    return code ? { code, x: e.clientX - host.left, y: e.clientY - host.top } : null;
+    const hostEl = c.parentElement!.parentElement!;
+    const host = hostEl.getBoundingClientRect();
+    // the page is drawn zoomed out, so turn screen pixels back into layout pixels
+    const k = hostEl.offsetWidth > 0 ? host.width / hostEl.offsetWidth : 1;
+    return code ? { code, x: (e.clientX - host.left) / k, y: (e.clientY - host.top) / k } : null;
   }
 
   const pin = selected ? CENTROIDS[selected] : undefined;
