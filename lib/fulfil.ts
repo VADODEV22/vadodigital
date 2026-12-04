@@ -21,6 +21,8 @@ export interface PaymentEvent {
   amountUnits: bigint;
   simFeeUnits: bigint;
   txHash: string;
+  /** Set when a held gift is delivered later, so it gets its own record and lock. */
+  ref?: string;
 }
 
 export interface SimRecord {
@@ -71,7 +73,7 @@ export async function getActivity(store: Store, wallet: string): Promise<Activit
   return raw ? (JSON.parse(raw) as Activity[]) : [];
 }
 
-async function addActivity(store: Store, wallet: string, entry: Activity): Promise<void> {
+export async function addActivity(store: Store, wallet: string, entry: Activity): Promise<void> {
   const list = await getActivity(store, wallet);
   if (list.some((a) => a.id === entry.id && a.type === entry.type)) return;
   await store.set(keys.acts(wallet), JSON.stringify([entry, ...list].slice(0, MAX_ACTIVITY)));
@@ -132,13 +134,14 @@ async function deliver(
   const feeBps = deps.feeBps ?? DEFAULT_FEE_BPS;
   const now = () => (deps.now ? deps.now() : new Date()).toISOString();
   const wallet = ev.recipient.toLowerCase();
-  const payKey = keys.pay(ev.id);
+  const pid = ev.ref ?? String(ev.id);
+  const payKey = keys.pay(pid);
 
   const prior = await readRecord(store, payKey);
   if (prior?.status === "done") return { state: "done", record: prior };
   if (prior?.status === "funding") return { state: "review" };
 
-  if (!(await store.set(keys.lock(ev.id), "1", { nx: true, exSec: 120 }))) return { state: "busy" };
+  if (!(await store.set(keys.lock(pid), "1", { nx: true, exSec: 120 }))) return { state: "busy" };
   try {
     // re-check inside the lock
     const again = await readRecord(store, payKey);
@@ -150,9 +153,12 @@ async function deliver(
     let units = ev.amountUnits;
 
     if (!sim && ev.simFeeUnits > 0n) {
-      const made = await supplier.provision({ reference: `vado-${ev.id}`, label: `Vado ${wallet.slice(0, 10)}` });
-      sim = { iccid: made.iccid, installUrl: made.iosInstallUrl, qr: made.qrDataUrl, createdAt: now(), paymentId: String(ev.id) };
+      const made = await supplier.provision({ reference: `vado-${pid}`, label: `Vado ${wallet.slice(0, 10)}` });
+      sim = { iccid: made.iccid, installUrl: made.iosInstallUrl, qr: made.qrDataUrl, createdAt: now(), paymentId: pid };
       await store.set(keys.sim(wallet), JSON.stringify(sim));
+      newSim = true;
+    } else if (sim && ev.simFeeUnits > 0n && sim.paymentId === pid) {
+      // A second try at the payment that made this eSIM: the fee is already used.
       newSim = true;
     } else if (sim && ev.simFeeUnits > 0n) {
       // They already have an eSIM, so the fee they paid becomes balance.
@@ -197,7 +203,7 @@ async function deliver(
     const msg = e instanceof SupplierError ? `supplier ${e.status}` : "unexpected error";
     return { state: "retry", error: msg };
   } finally {
-    await store.del(keys.lock(ev.id));
+    await store.del(keys.lock(pid));
   }
 }
 

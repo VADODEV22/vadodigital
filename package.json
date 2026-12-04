@@ -10,6 +10,8 @@
     "test": "node --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
+    "@privy-io/node": "^0.42.0",
+    "@privy-io/react-auth": "^3.52.2",
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

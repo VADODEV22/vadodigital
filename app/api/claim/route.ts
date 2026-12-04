@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { claimGifts, pendingFor } from "../../../lib/gifts.ts";
+import { deps } from "../../../lib/server.ts";
+import { COOKIE, createToken } from "../../../lib/session.ts";
+import { xUser } from "../../../lib/xauth.ts";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+// Someone signed in with X. Deliver any data that was sent to their handle and
+// sign them in to the wallet that holds it.
+export async function POST(req: Request) {
+  const body = (await req.json().catch(() => null)) as { token?: string } | null;
+  const d = deps();
+  if (!d) return NextResponse.json({ error: "not_ready" }, { status: 503 });
+
+  const who = await xUser(body?.token ?? "");
+  if (!who) return NextResponse.json({ error: "signed_out" }, { status: 401 });
+  // the wallet is made in the browser right after the first sign-in
+  if (!who.wallet) return NextResponse.json({ error: "wallet_pending" }, { status: 409 });
+
+  const result = await claimGifts({ handle: who.handle, subject: who.subject, wallet: who.wallet }, d);
+  if (result.state === "taken") return NextResponse.json({ error: "handle_taken", handle: who.handle }, { status: 403 });
+  if (result.state === "busy") return NextResponse.json({ error: "busy" }, { status: 409 });
+
+  const token = createToken(who.wallet);
+  if (!token) return NextResponse.json({ error: "not_ready" }, { status: 503 });
+  const res = NextResponse.json({
+    handle: who.handle, wallet: who.wallet, delivered: result.delivered, usd: result.usd,
+    waiting: (await pendingFor(d.store, who.handle)).length, newSim: result.newSim,
+  });
+  res.cookies.set(COOKIE, token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7 * 24 * 60 * 60 });
+  return res;
+}

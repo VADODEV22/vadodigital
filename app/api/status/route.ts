@@ -5,6 +5,7 @@ import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { MAINNET } from "../../../lib/chain.ts";
 import { operatorAddress } from "../../../lib/operator.ts";
 import { missing } from "../../../lib/server.ts";
+import { xConfig } from "../../../lib/xauth.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +20,7 @@ export async function GET() {
     contracts: DEPLOYMENT,
     // auto top-up is offered once the operator wallet is configured
     operator: operatorAddress(),
+    // sending to an X handle is offered once sign in with X is set up
+    x: xConfig() !== null,
   });
 }

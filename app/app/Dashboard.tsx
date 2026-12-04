@@ -32,6 +32,7 @@ interface Status {
   chain: { id: number; name: string; rpcUrl: string; explorerUrl: string };
   contracts: { usdg: Address; vadoPay: Address };
   operator: Address | null;
+  x?: boolean;
 }
 interface Account {
   wallet: string;
@@ -48,7 +49,9 @@ const isSheet = (v: View): v is Sheet => v === "load" || v === "send" || v === "
 type Step = "idle" | "approve" | "pay" | "deliver" | "done";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const short = (a: string) => (a.startsWith("@") ? a : `${a.slice(0, 6)}…${a.slice(-4)}`);
+// an X handle typed as @name
+const asHandle = (v: string) => (/^@[A-Za-z0-9_]{1,15}$/.test(v) ? v.slice(1).toLowerCase() : null);
 const PACKS = [5, 10, 20, 50];
 // rough daily data use, for planning a trip
 const USE = { light: { label: "Light", gb: 0.3, hint: "maps and messages" }, regular: { label: "Regular", gb: 1, hint: "social and browsing" }, heavy: { label: "Heavy", gb: 3, hint: "video and hotspot" } } as const;
@@ -355,7 +358,10 @@ export function Dashboard() {
   })();
   const viaStock = payWith === "stock";
   // the stock route can't add someone else's eSIM fee, so that stays a USDG-only option
-  const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : cover && !viaStock ? fees.sim : 0n) : 0n;
+  // sending to an X handle always pays for their eSIM, since they are probably new
+  const toHandle = mode === "send" && status?.x ? asHandle(to) : null;
+  const coverFee = toHandle ? true : cover;
+  const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : coverFee && !viaStock ? fees.sim : 0n) : 0n;
   const totalUnits = amountUnits + feeUnits;
   const tooSmall = fees !== null && amountUnits < fees.min;
   const stock = viaStock ? holdings?.find((h) => h.address === stockAddr) ?? null : null;
@@ -363,9 +369,10 @@ export function Dashboard() {
   const tooPoor = viaStock
     ? Boolean(stock && stockMax !== null && stockMax > BigInt(stock.balance))
     : usdg !== null && totalUnits > usdg;
-  const badTo = mode === "send" && !isAddress(to);
+  const badTo = mode === "send" && !isAddress(to) && !toHandle;
+  const handleNeedsUsdg = Boolean(toHandle && viaStock);
   const busy = step !== "idle" && step !== "done";
-  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && amountUnits > 0n
+  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && !handleNeedsUsdg && amountUnits > 0n
     && (!viaStock || (stock !== null && stockQuote !== null));
 
   // stock tokens in this wallet, looked up when they choose to pay that way
@@ -411,6 +418,16 @@ export function Dashboard() {
     const reserve = rule && rule.amount > 0n ? rule.cap : 0n;
     try {
       let hash: `0x${string}`;
+      let dest = to as Address;
+      if (toHandle) {
+        // the address that stands in for this handle until they sign in with X
+        const r = await fetch("/api/handle", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle: toHandle }),
+        });
+        const j = (await r.json().catch(() => null)) as { address?: string } | null;
+        if (!r.ok || !j?.address || !isAddress(j.address)) throw new Error("handle lookup failed");
+        dest = j.address;
+      }
       if (viaStock) {
         if (!stock) return;
         // price it again at the moment of paying
@@ -419,7 +436,7 @@ export function Dashboard() {
         const order = zapOrder({
           quote: q, tokenIn: stock.address, usdg: status.contracts.usdg, zap: DEPLOYMENT.vadoZap, usdgOut: totalUnits,
           action: mode === "self" && !hasSim ? ZapAction.BuySim : ZapAction.TopUp,
-          recipient: mode === "send" ? (to as Address) : wallet,
+          recipient: mode === "send" ? dest : wallet,
         });
         const allowance = await c.pub.readContract({
           address: stock.address, abi: erc20Abi, functionName: "allowance", args: [wallet, DEPLOYMENT.vadoZap],
@@ -446,7 +463,7 @@ export function Dashboard() {
         }
         setStep("pay");
         hash = mode === "send"
-          ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [to as Address, amountUnits, cover] })
+          ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [dest, amountUnits, coverFee] })
           : hasSim
             ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUp", args: [amountUnits] })
             : await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "buySim", args: [amountUnits] });
@@ -460,7 +477,11 @@ export function Dashboard() {
       setStep(ok ? "done" : "idle");
       // a brand new eSIM: go straight to installing it
       if (ok && firstSim) setSheet("esim");
-      if (ok && mode === "send") setNote(`Sent. ${short(to)} can open Vado and sign in to see it.`);
+      if (ok && mode === "send") {
+        setNote(toHandle
+          ? `Sent. Tell @${toHandle} to open vado.digital/claim and sign in with X to get it.`
+          : `Sent. ${short(to)} can open Vado and sign in to see it.`);
+      }
     } catch (e) {
       setStep("idle");
       setNote(explain(e));
@@ -807,10 +828,16 @@ export function Dashboard() {
       {mode === "send" && (
         <>
           <label className="field">
-            <span>Their wallet address</span>
-            <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="0x…" spellCheck={false} autoCapitalize="off" />
+            <span>{status?.x ? "Their X handle or wallet address" : "Their wallet address"}</span>
+            <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder={status?.x ? "@handle or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
           </label>
-          {viaStock ? (
+          {toHandle ? (
+            <p className="muted">
+              {viaStock
+                ? "Sending to an X handle needs USDG, so their eSIM is paid for too."
+                : `This pays for their eSIM too. @${toHandle} gets it by signing in with X at vado.digital/claim. No wallet needed.`}
+            </p>
+          ) : viaStock ? (
             <p className="muted">Paying with a stock covers their data only. To pay for their eSIM too, pay with USDG.</p>
           ) : (
             <label className="check">
@@ -935,7 +962,7 @@ export function Dashboard() {
           : tooSmall && fees ? `The smallest amount is ${usd(Number(formatUnits(fees.min, 6)))}.`
           : viaStock && stock && quoteState === "none" ? `There's no market to swap ${stock.symbol} to USDG right now. Pick another stock or pay with USDG.`
           : tooPoor ? `You don't have enough ${stock ? stock.symbol : "USDG"} in this wallet.`
-          : badTo ? "Enter the wallet address to send to."
+          : badTo ? (status?.x ? "Enter their X handle, like @name, or a wallet address." : "Enter the wallet address to send to.")
           : step === "done" ? "Done. Your balance is updated."
           : ""}
       </p>

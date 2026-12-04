@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Hex } from "viem";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { fulfil } from "../../../lib/fulfil.ts";
+import { claimGifts, handleFor, holdGift, ownerOf } from "../../../lib/gifts.ts";
 import { paymentFromTx } from "../../../lib/onchain.ts";
 import { deps } from "../../../lib/server.ts";
 
@@ -20,6 +21,16 @@ export async function POST(req: Request) {
 
   const payment = await paymentFromTx(txHash as Hex);
   if (!payment) return NextResponse.json({ error: "no_payment" }, { status: 404 });
+
+  // Paid to an X handle: keep it until they sign in, or pass it on if they already have.
+  const handle = await handleFor(d.store, payment.recipient);
+  if (handle) {
+    const held = await holdGift(payment, handle, d);
+    if (held.state === "busy") return NextResponse.json({ state: "busy" }, { status: 409 });
+    const owner = await ownerOf(d.store, handle);
+    if (owner) await claimGifts({ handle, ...owner }, d).catch(() => {});
+    return NextResponse.json({ state: "done", outcome: "held", handle, joined: Boolean(owner) });
+  }
 
   const result = await fulfil(payment, { ...d, selfPayers: [DEPLOYMENT.vadoZap] });
   if (result.state === "done") {
