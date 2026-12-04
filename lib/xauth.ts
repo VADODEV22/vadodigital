@@ -5,7 +5,7 @@ import { cleanHandle } from "./gifts.ts";
 type Env = Record<string, string | undefined>;
 
 export function xConfig(env: Env = process.env): { appId: string; appSecret: string } | null {
-  const appId = env.NEXT_PUBLIC_PRIVY_APP_ID;
+  const appId = env.PRIVY_APP_ID ?? env.NEXT_PUBLIC_PRIVY_APP_ID;
   const appSecret = env.PRIVY_APP_SECRET;
   return appId && appSecret ? { appId, appSecret } : null;
 }
