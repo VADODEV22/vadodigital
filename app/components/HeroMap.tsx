@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { countryName } from "../../lib/countries.ts";
+import { fill, type Dict, type Lang } from "../../lib/i18n.ts";
 import { WorldMap } from "./WorldMap.tsx";
 
 // The landing hero: the world, coloured by what data costs. Hover for a
 // price, tap a country to pin it.
-export function HeroMap({ guess }: { guess: string | null }) {
+export function HeroMap({ guess, lang, t }: { guess: string | null; lang: Lang; t: Pick<Dict, "mapTap" | "mapNone" | "mapPrice" | "keyCheap" | "keyMid" | "keyDear" | "keyNone" | "perGb"> }) {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [picked, setPicked] = useState(guess ?? "");
   const [narrow, setNarrow] = useState(false);
@@ -25,11 +26,11 @@ export function HeroMap({ guess }: { guess: string | null }) {
 
   const price = picked ? prices[picked] : undefined;
   return (
-    <WorldMap prices={prices} selected={picked} onSelect={setPicked} tone="dark" bare startZoom={narrow ? 2.6 : 1}>
+    <WorldMap prices={prices} selected={picked} onSelect={setPicked} tone="dark" bare words={{ cheap: t.keyCheap, mid: t.keyMid, dear: t.keyDear, none: t.keyNone, perGb: t.perGb, lang }} startZoom={narrow ? 2.6 : 1}>
       <p className="map-readout" aria-live="polite">
-        {!picked ? "Tap a country to see its price."
-          : price === undefined ? `${countryName(picked)}: no coverage yet.`
-          : `${countryName(picked)}: $${price.toFixed(2)} per GB. $10 is about ${(10 / price).toFixed(1)} GB.`}
+        {!picked ? t.mapTap
+          : price === undefined ? fill(t.mapNone, { name: countryName(picked, lang) })
+          : fill(t.mapPrice, { name: countryName(picked, lang), price: `$${price.toFixed(2)}`, gb: (10 / price).toFixed(1) })}
       </p>
     </WorldMap>
   );

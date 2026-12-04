@@ -20,7 +20,11 @@ interface Land { codes: string[]; dots: number[] }
 const px = (lon: number) => (lon + 180) / 360;
 const py = (lat: number) => (LAT_TOP - lat) / SPAN;
 
-export function WorldMap({ prices, selected, onSelect, tone = "light", bare = false, startZoom = 1, children }: {
+const WORDS = { cheap: "Cheaper", mid: "Mid", dear: "Pricier", none: "No coverage", perGb: "per GB", lang: "en" };
+
+export function WorldMap({ prices, selected, onSelect, tone = "light", bare = false, startZoom = 1, words = WORDS, children }: {
+  /** the few words on the map, for other languages */
+  words?: typeof WORDS;
   prices: Record<string, number>;
   selected: string;
   onSelect: (code: string) => void;
@@ -149,17 +153,17 @@ export function WorldMap({ prices, selected, onSelect, tone = "light", bare = fa
 
       {hover && (
         <span className="map-tip" style={{ left: hover.x, top: hover.y }}>
-          <strong>{countryName(hover.code)}</strong>
-          {prices[hover.code] !== undefined ? `$${prices[hover.code]!.toFixed(2)} per GB` : "No coverage yet"}
+          <strong>{countryName(hover.code, words.lang)}</strong>
+          {prices[hover.code] !== undefined ? `$${prices[hover.code]!.toFixed(2)} ${words.perGb}` : words.none}
         </span>
       )}
 
       <div className="map-foot">
         <ul className="map-key" aria-label="Map colours">
-          <li><i style={{ background: COLORS.cheap }} />Cheaper</li>
-          <li><i style={{ background: COLORS.mid }} />Mid</li>
-          <li><i style={{ background: COLORS.dear }} />Pricier</li>
-          <li><i style={{ background: COLORS.none }} />No coverage</li>
+          <li><i style={{ background: COLORS.cheap }} />{words.cheap}</li>
+          <li><i style={{ background: COLORS.mid }} />{words.mid}</li>
+          <li><i style={{ background: COLORS.dear }} />{words.dear}</li>
+          <li><i style={{ background: COLORS.none }} />{words.none}</li>
         </ul>
         {children}
         {!bare && <div className="map-zoom" role="group" aria-label="Zoom">

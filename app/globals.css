@@ -616,3 +616,10 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 .claim-who { margin-top: 6px; }
 .claim-link { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--stone); }
 .claim-link strong { font-weight: 500; font-size: 1.1em; }
+
+/* language switcher */
+.lang { appearance: none; -webkit-appearance: none; background: transparent; color: var(--paper); font: inherit; font-size: 16px; font-weight: 500; border: 1px solid rgba(242, 241, 236, 0.4); border-radius: 999px; padding: 9px 16px; cursor: pointer; max-width: 9.5em; }
+.lang option { color: #1f1e1c; background: #fff; }
+.nav.is-solid .lang, .claim .lang { color: var(--graphite); border-color: var(--stone); }
+.claim-top { display: flex; align-items: center; justify-content: space-between; }
+@media (max-width: 899px) { .nav-right { gap: 14px; } }

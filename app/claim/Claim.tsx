@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { defineChain, toHex } from "viem";
 import { MAINNET } from "../../lib/chain.ts";
+import { fill, type Dict } from "../../lib/i18n.ts";
 import { linkMessage } from "../../lib/signin.ts";
 
 const robinhood = defineChain({
@@ -22,7 +23,7 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 type Eth = { request(a: { method: string; params?: unknown[] }): Promise<unknown> };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function Claim({ appId }: { appId: string }) {
+export function Claim({ appId, t }: { appId: string; t: Dict }) {
   return (
     <PrivyProvider
       appId={appId}
@@ -34,12 +35,12 @@ export function Claim({ appId }: { appId: string }) {
         appearance: { theme: "light", accentColor: "#3B4FD2", showWalletLoginFirst: false },
       }}
     >
-      <Inner />
+      <Inner t={t} />
     </PrivyProvider>
   );
 }
 
-function Inner() {
+function Inner({ t }: { t: Dict }) {
   const { ready, authenticated, login, logout, getAccessToken } = usePrivy();
   const { wallets } = useWallets();
   const hasWallet = wallets.some((w) => w.walletClientType === "privy");
@@ -66,15 +67,17 @@ function Inner() {
         }
         if (res.status === 403) {
           const j = (await res.json().catch(() => null)) as { handle?: string } | null;
-          setError(`@${j?.handle ?? "this handle"} was already claimed by a different X account. Message us on X and we'll sort it out.`);
+          setError(fill(t.taken, { h: j?.handle ?? "" }));
           return;
         }
         // 409: the wallet is still being made, or another request is delivering
         if (res.status !== 409) break;
         await wait(2000);
       }
-      setError("We couldn't check your data just now. Refresh the page to try again.");
-    })().catch(() => setError("We couldn't check your data just now. Refresh the page to try again."));
+      setError(t.claimFail);
+    })().catch(() => setError(t.claimFail));
+    // the wording is fixed at the moment the check starts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, authenticated, hasWallet, getAccessToken]);
 
   const [linking, setLinking] = useState(false);
@@ -84,7 +87,7 @@ function Inner() {
   async function link() {
     const eth = (window as unknown as { ethereum?: Eth }).ethereum;
     if (!eth || !result) {
-      setLinkNote("No wallet found in this browser. Open vado.digital/claim inside your wallet app's browser, sign in with X there, then link.");
+      setLinkNote(t.noWallet);
       return;
     }
     setLinking(true);
@@ -102,13 +105,11 @@ function Inner() {
       if (res.ok && j?.wallet) setResult({ ...result, wallet: j.wallet, linked: true });
       else {
         setLinkNote(
-          j?.error === "has_sim" ? "That wallet already has its own Vado eSIM. Link a different wallet."
-            : j?.error === "bad_signature" ? "The signature didn't match that wallet. Try again."
-            : "Linking didn't work. Try again in a moment.",
+          j?.error === "has_sim" ? t.hasSim : j?.error === "bad_signature" ? t.badSig : t.linkFail,
         );
       }
     } catch (e) {
-      setLinkNote(/rejected|denied/i.test(String(e)) ? "You cancelled that in your wallet." : "Linking didn't work. Try again in a moment.");
+      setLinkNote(/rejected|denied/i.test(String(e)) ? t.cancelled : t.linkFail);
     } finally {
       setLinking(false);
     }
@@ -123,14 +124,14 @@ function Inner() {
     setError(null);
   }
 
-  if (!ready) return <p className="muted">Loading…</p>;
+  if (!ready) return <p className="muted">{t.loading}</p>;
 
   if (!authenticated) {
     return (
       <section className="panel">
-        <h1 className="claim-title">Someone sent you data.</h1>
-        <p className="muted">Sign in with X to get it. It's one eSIM that works in every country we cover. You don't need a wallet or any crypto.</p>
-        <button className="btn btn-primary btn-wide" onClick={login}>Sign in with X</button>
+        <h1 className="claim-title">{t.claimH}</h1>
+        <p className="muted">{t.claimP}</p>
+        <button className="btn btn-primary btn-wide" onClick={login}>{t.signIn}</button>
       </section>
     );
   }
@@ -138,61 +139,61 @@ function Inner() {
   if (error) {
     return (
       <section className="panel">
-        <h1 className="claim-title">That didn't work.</h1>
+        <h1 className="claim-title">{t.failH}</h1>
         <p className="muted">{error}</p>
-        <button className="btn btn-ghost btn-wide" onClick={signOut}>Sign out</button>
+        <button className="btn btn-ghost btn-wide" onClick={signOut}>{t.signOut}</button>
       </section>
     );
   }
 
-  if (!result) return <section className="panel"><p className="muted">Checking for data sent to you…</p></section>;
+  if (!result) return <section className="panel"><p className="muted">{t.checking}</p></section>;
 
   const sim = account?.sim ?? null;
   return (
     <section className="panel">
       <h1 className="claim-title">
-        {result.delivered > 0 ? `You've got ${usd(result.usd)} of data.` : sim ? "Your Vado eSIM" : "Nothing here yet."}
+        {result.delivered > 0 ? fill(t.got, { usd: usd(result.usd) }) : sim ? t.yours : t.nothing}
       </h1>
       {!sim && (
         <p className="muted">
           {result.waiting > 0
-            ? "Your data is on its way. Refresh this page in a minute."
-            : `Nobody has sent data to @${result.handle} yet. When they do, sign in here to get it.`}
+            ? t.onWay
+            : fill(t.nobody, { h: result.handle })}
         </p>
       )}
       {sim && (
         <>
-          {typeof account?.balanceUsd === "number" && <p className="muted">Balance: {usd(account.balanceUsd)}. It never expires.</p>}
-          {sim.installUrl && <a className="btn btn-primary btn-wide" href={sim.installUrl}>Install on this iPhone</a>}
+          {typeof account?.balanceUsd === "number" && <p className="muted">{fill(t.balance, { usd: usd(account.balanceUsd) })}</p>}
+          {sim.installUrl && <a className="btn btn-primary btn-wide" href={sim.installUrl}>{t.install}</a>}
           {sim.qr && (
             <details className="claim-qr">
-              <summary>On Android or another phone? Scan a code instead</summary>
+              <summary>{t.qr}</summary>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={sim.qr} alt="eSIM install code" width={220} height={220} />
             </details>
           )}
           <div className="callout">
-            <strong>Turn on Data Roaming for this line</strong>
-            <p>Your Vado eSIM connects through local networks everywhere, including at home, so it only works with Data Roaming on. It costs nothing extra.</p>
+            <strong>{t.roamH}</strong>
+            <p>{t.roamP}</p>
           </div>
-          {result.waiting > 0 && <p className="muted">Some of your data is still being added. Refresh this page in a minute.</p>}
+          {result.waiting > 0 && <p className="muted">{t.stillAdding}</p>}
         </>
       )}
       {result.linked ? (
         <div className="claim-link">
-          <p className="muted">Linked to your wallet {short(result.wallet)}. Top up, send data and see your usage in your account.</p>
-          <Link className="btn btn-primary btn-wide" href="/app">Open my account</Link>
+          <p className="muted">{fill(t.linked, { w: short(result.wallet) })}</p>
+          <Link className="btn btn-primary btn-wide" href="/app">{t.openAccount}</Link>
         </div>
       ) : sim ? (
         <div className="claim-link">
-          <strong>Want to top up yourself?</strong>
-          <p className="muted">Link your own wallet. Your eSIM and balance move to it, and you can top up with USDG or stocks from your account. The eSIM on your phone stays the same.</p>
-          <button className="btn btn-ghost btn-wide" onClick={link} disabled={linking}>{linking ? "Check your wallet…" : "Link a wallet"}</button>
+          <strong>{t.wantTopUp}</strong>
+          <p className="muted">{t.linkP}</p>
+          <button className="btn btn-ghost btn-wide" onClick={link} disabled={linking}>{linking ? t.checkWallet : t.linkBtn}</button>
           {linkNote && <p className="hint" role="status">{linkNote}</p>}
         </div>
       ) : null}
-      <p className="muted claim-who">Signed in as @{result.handle}</p>
-      <button className="btn btn-ghost btn-wide" onClick={signOut}>Sign out</button>
+      <p className="muted claim-who">{fill(t.signedAs, { h: result.handle })}</p>
+      <button className="btn btn-ghost btn-wide" onClick={signOut}>{t.signOut}</button>
     </section>
   );
 }

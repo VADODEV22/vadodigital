@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import { CountryPicker } from "./CountryPicker.tsx";
+import { fill, type Dict, type Lang } from "../../lib/i18n.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
 
 type State =
@@ -15,16 +16,16 @@ type State =
 const money = (n: number) => `$${n.toFixed(2)}`;
 const gb = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
 
-export function RatesChecker({ guess }: { guess: string | null }) {
+export function RatesChecker({ guess, lang, t }: { guess: string | null; lang: Lang; t: Dict }) {
   const [country, setCountry] = useState<string>(guess ?? "");
   const [state, setState] = useState<State>({ step: guess ? "ask" : "pick" });
   const [pack, setPack] = useState(10);
 
   const options = useMemo(
-    () => COUNTRY_CODES.map((c) => ({ code: c, name: countryName(c) })).sort((x, y) => x.name.localeCompare(y.name)),
-    [],
+    () => COUNTRY_CODES.map((c) => ({ code: c, name: countryName(c, lang) })).sort((x, y) => x.name.localeCompare(y.name, lang)),
+    [lang],
   );
-  const name = country ? countryName(country) : "";
+  const name = country ? countryName(country, lang) : "";
 
   async function load(code: string) {
     setCountry(code);
@@ -36,19 +37,19 @@ export function RatesChecker({ guess }: { guess: string | null }) {
         return;
       }
       const messages: Record<number, string> = {
-        404: `We don't have coverage in ${countryName(code)} yet. Try another country.`,
-        503: "Live rates aren't connected yet. Nigeria is available as a sample.",
+        404: fill(t.noCover, { name: countryName(code, lang) }),
+        503: t.notLive,
       };
-      setState({ step: "problem", message: messages[res.status] ?? "Rates didn't load. Check your connection and try again." });
+      setState({ step: "problem", message: messages[res.status] ?? t.failed });
     } catch {
-      setState({ step: "problem", message: "Rates didn't load. Check your connection and try again." });
+      setState({ step: "problem", message: t.failed });
     }
   }
 
   const picker = (
     <div className="picker">
-      <p className="picker-label">Where are you?</p>
-      <CountryPicker field countries={options} value={country} onChange={(code) => void load(code)} />
+      <p className="picker-label">{t.where}</p>
+      <CountryPicker field searchLabel={t.search} countries={options} value={country} onChange={(code) => void load(code)} />
     </div>
   );
 
@@ -56,17 +57,17 @@ export function RatesChecker({ guess }: { guess: string | null }) {
     <div className="checker" aria-live="polite">
       {state.step === "ask" && (
         <div className="ask">
-          <p className="ask-line" suppressHydrationWarning>Looks like you're in {name}. Is that right?</p>
+          <p className="ask-line" suppressHydrationWarning>{fill(t.looks, { name })}</p>
           <div className="ask-actions">
-            <button className="btn btn-primary" onClick={() => void load(country)}>Yes, show rates</button>
-            <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>Change country</button>
+            <button className="btn btn-primary" onClick={() => void load(country)}>{t.yes}</button>
+            <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>{t.change}</button>
           </div>
         </div>
       )}
 
       {state.step === "pick" && picker}
 
-      {state.step === "loading" && <p className="ask-line">Getting rates for {name}.</p>}
+      {state.step === "loading" && <p className="ask-line">{fill(t.getting, { name })}</p>}
 
       {state.step === "problem" && (
         <>
@@ -80,20 +81,20 @@ export function RatesChecker({ guess }: { guess: string | null }) {
           <div className="result-head">
             <p className="result-price">
               {money(state.quote.cheapest.perGbUsd)}
-              <span> per GB</span>
+              <span> {t.perGb}</span>
             </p>
             <p className="result-where">
-              in {name}, on {state.quote.cheapest.operator}
+              {fill(t.inOn, { name, op: state.quote.cheapest.operator })}
             </p>
           </div>
 
           <table className="networks">
-            <caption>Price by network</caption>
+            <caption>{t.byNetwork}</caption>
             <tbody>
               {state.quote.networks.map((n) => (
                 <tr key={n.operator}>
                   <th scope="row">{n.operator}</th>
-                  <td>{money(n.perGbUsd)} per GB</td>
+                  <td>{money(n.perGbUsd)} {t.perGb}</td>
                 </tr>
               ))}
             </tbody>
@@ -102,12 +103,11 @@ export function RatesChecker({ guess }: { guess: string | null }) {
           {state.quote.networks.length > 1 &&
             state.quote.networks.at(-1)!.perGbUsd > state.quote.cheapest.perGbUsd && (
               <p className="tip">
-                Phones pick the strongest signal, not the cheapest. Choose {state.quote.cheapest.operator} in
-                your network settings to pay the lower price.
+                {fill(t.tip, { op: state.quote.cheapest.operator })}
               </p>
             )}
 
-          <div className="packs" role="group" aria-label="How much to load">
+          <div className="packs" role="group" aria-label={t.howMuch}>
             {state.quote.packs.map((p) => (
               <button
                 key={p.paidUsd}
@@ -124,17 +124,17 @@ export function RatesChecker({ guess }: { guess: string | null }) {
             if (!p) return null;
             return (
               <p className="pack-line">
-                ${p.paidUsd} gets you about {gb(p.bestGb)} GB
-                {p.worstGb < p.bestGb ? `, or ${gb(p.worstGb)} GB on the priciest network` : ""}. It never expires.
+                {fill(t.gets, { usd: `$${p.paidUsd}`, gb: gb(p.bestGb) })}
+                {p.worstGb < p.bestGb ? fill(t.orWorst, { gb: gb(p.worstGb) }) : ""}{lang === "ja" ? "。" : ". "}{t.neverExpires}
               </p>
             );
           })()}
 
           <div className="result-foot">
-            <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>Check another country</button>
-            <a className="btn btn-primary" href="/app">Get your eSIM</a>
+            <button className="btn btn-ghost" onClick={() => setState({ step: "pick" })}>{t.another}</button>
+            <a className="btn btn-primary" href="/app">{t.cta}</a>
             <p className="fine">
-              {state.quote.source === "snapshot" ? `Sample rates from ${state.quote.asOf}.` : "Rates update hourly."}
+              {state.quote.source === "snapshot" ? fill(t.sample, { date: state.quote.asOf ?? "" }) : t.hourly}
             </p>
           </div>
         </div>

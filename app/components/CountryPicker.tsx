@@ -7,8 +7,9 @@ type Country = { code: string; name: string };
 // A searchable country menu that matches the rest of the app, in place of the
 // browser's own dropdown.
 export function CountryPicker({
-  countries, value, onChange, prices, field = false,
+  countries, value, onChange, prices, field = false, searchLabel = "Search countries",
 }: {
+  searchLabel?: string;
   /** look like a form field instead of a word in a heading */
   field?: boolean;
   countries: Country[];
@@ -70,7 +71,7 @@ export function CountryPicker({
       {open && (
         <span className="cp-pop">
           <input
-            ref={input} className="cp-search" type="text" placeholder="Search countries" aria-label="Search countries"
+            ref={input} className="cp-search" type="text" placeholder={searchLabel} aria-label={searchLabel}
             value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={onKey}
             autoComplete="off" autoCorrect="off" spellCheck={false}
           />
