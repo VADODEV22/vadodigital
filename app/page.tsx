@@ -17,7 +17,7 @@ export default async function Home() {
 
   return (
     <>
-      <Nav lang={lang} t={{ rates: t.navRates, open: t.navOpen, label: t.langLabel }} />
+      <Nav lang={lang} t={{ open: t.navOpen, label: t.langLabel }} />
       <header className="hero">
         <div className="hero-top">
           <h1>
