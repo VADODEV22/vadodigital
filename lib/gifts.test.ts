@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getActivity, getSim, keys as payKeys, type PaymentEvent } from "./fulfil.ts";
-import { claimGifts, cleanHandle, handleAddress, handleFor, holdGift, pendingFor, registerHandle } from "./gifts.ts";
+import { claimGifts, cleanHandle, handleAddress, handleFor, holdGift, linkWallet, pendingFor, registerHandle } from "./gifts.ts";
 import { MemoryStore } from "./store.ts";
 import { SupplierError, type Supplier } from "./supplier/types.ts";
 
@@ -66,13 +66,13 @@ test("signing in delivers held gifts once, with a new eSIM", async () => {
   await holdGift(gift(8n, "sam", 5, 0), "sam", { store });
 
   const first = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
-  assert.deepEqual(first, { state: "ok", delivered: 2, usd: 15, waiting: 0, newSim: true });
+  assert.deepEqual(first, { state: "ok", wallet: WALLET, delivered: 2, usd: 15, waiting: 0, newSim: true });
   assert.equal(calls.provision, 1);
   assert.deepEqual(calls.fund, [8.5, 4.25]);
   assert.ok(await getSim(store, WALLET));
 
   const again = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
-  assert.deepEqual(again, { state: "ok", delivered: 0, usd: 0, waiting: 0, newSim: false });
+  assert.deepEqual(again, { state: "ok", wallet: WALLET, delivered: 0, usd: 0, waiting: 0, newSim: false });
   assert.deepEqual(calls.fund, [8.5, 4.25]);
 
   const acts = await getActivity(store, WALLET);
@@ -86,7 +86,7 @@ test("a gift that fails at the supplier stays held for the next try", async () =
   await holdGift(gift(7n, "sam"), "sam", { store });
   const bad = fakeSupplier({ failFund: 402 });
   const r = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier: bad.supplier });
-  assert.deepEqual(r, { state: "ok", delivered: 0, usd: 0, waiting: 1, newSim: false });
+  assert.deepEqual(r, { state: "ok", wallet: WALLET, delivered: 0, usd: 0, waiting: 1, newSim: false });
 
   const good = fakeSupplier();
   const r2 = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier: good.supplier });
@@ -105,4 +105,39 @@ test("a different X account cannot collect a handle that was already claimed", a
   assert.deepEqual(thief, { state: "taken" });
   assert.equal(calls.provision, 0);
   assert.equal((await pendingFor(store, "sam")).length, 1);
+});
+
+const OWN = "0x3333333333333333333333333333333333333333";
+
+test("linking a wallet moves the eSIM there, and later gifts follow it", async () => {
+  const store = new MemoryStore();
+  const { supplier, calls } = fakeSupplier();
+  await holdGift(gift(7n, "sam"), "sam", { store });
+  await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
+
+  assert.deepEqual(await linkWallet({ handle: "sam", subject: "x2", to: OWN }, { store }), { state: "taken" });
+  assert.deepEqual(await linkWallet({ handle: "sam", subject: "x1", to: OWN }, { store }), { state: "ok", wallet: OWN });
+  assert.equal(await getSim(store, WALLET), null);
+  assert.equal((await getSim(store, OWN))?.iccid, "89001");
+  assert.equal((await getActivity(store, OWN)).length, 1);
+  // asking again changes nothing
+  assert.deepEqual(await linkWallet({ handle: "sam", subject: "x1", to: OWN }, { store }), { state: "ok", wallet: OWN });
+
+  // a new gift, claimed by signing in with X again, lands on the linked wallet's eSIM
+  await holdGift(gift(8n, "sam", 5, 0), "sam", { store });
+  const r = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
+  assert.equal(r.state === "ok" && r.wallet, OWN);
+  assert.equal(calls.provision, 1);
+  assert.deepEqual(calls.fund, [8.5, 4.25]);
+});
+
+test("a wallet that already has an eSIM cannot take a second one", async () => {
+  const store = new MemoryStore();
+  const { supplier } = fakeSupplier();
+  await holdGift(gift(7n, "sam"), "sam", { store });
+  await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
+  await store.set(payKeys.sim(OWN), JSON.stringify({ iccid: "777", installUrl: null, qr: null, createdAt: "", paymentId: "1" }));
+  assert.deepEqual(await linkWallet({ handle: "sam", subject: "x1", to: OWN }, { store }), { state: "has_sim" });
+  assert.equal((await getSim(store, WALLET))?.iccid, "89001");
+  assert.deepEqual(await linkWallet({ handle: "nobody", subject: "x1", to: OWN }, { store }), { state: "none" });
 });

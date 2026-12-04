@@ -11,7 +11,7 @@
 //    who later takes over the username cannot collect gifts meant for the first owner.
 
 import { keccak256, toBytes } from "viem";
-import { addActivity, fulfil, keys as payKeys, type PaymentEvent, type PaymentRecord } from "./fulfil.ts";
+import { addActivity, fulfil, getActivity, getSim, keys as payKeys, type PaymentEvent, type PaymentRecord } from "./fulfil.ts";
 import type { Store } from "./store.ts";
 import type { Supplier } from "./supplier/types.ts";
 
@@ -127,22 +127,24 @@ export async function holdGift(
 }
 
 export type ClaimResult =
-  | { state: "ok"; delivered: number; usd: number; waiting: number; newSim: boolean }
+  | { state: "ok"; wallet: string; delivered: number; usd: number; waiting: number; newSim: boolean }
   | { state: "busy" }
   | { state: "taken" };
 
 /**
  * Deliver every gift held for a handle to its owner's wallet.
- * `subject` is the X account id proven by the sign-in.
+ * `subject` is the X account id proven by the sign-in. `wallet` is where gifts go
+ * the first time. After that they go to the wallet on record, which the owner
+ * may have changed by linking their own.
  */
 export async function claimGifts(
   who: { handle: string; subject: string; wallet: string },
   deps: { store: Store; supplier: Supplier; feeBps?: number; now?: () => Date },
 ): Promise<ClaimResult> {
   const { store } = deps;
-  const wallet = who.wallet.toLowerCase();
   const owner = await ownerOf(store, who.handle);
   if (owner && owner.subject !== who.subject) return { state: "taken" };
+  const wallet = (owner?.wallet ?? who.wallet).toLowerCase();
 
   const out = await withLock(store, who.handle, async () => {
     // tie the handle to this X account, and remember where its gifts go
@@ -171,7 +173,53 @@ export async function claimGifts(
     }
     if (left.length) await store.set(keys.gifts(who.handle), JSON.stringify(left));
     else await store.del(keys.gifts(who.handle));
-    return { state: "ok" as const, delivered, usd, waiting: left.length, newSim };
+    return { state: "ok" as const, wallet, delivered, usd, waiting: left.length, newSim };
+  });
+  return out === "busy" ? { state: "busy" } : out;
+}
+
+export type LinkResult = { state: "ok"; wallet: string } | { state: "busy" } | { state: "taken" } | { state: "none" } | { state: "has_sim" };
+
+/**
+ * Move a claimed handle's eSIM, held credit and history to a wallet its owner
+ * controls, so they can top it up like anyone else. Later gifts go there too.
+ * The caller must already have checked the X sign-in and the wallet's signature.
+ */
+export async function linkWallet(
+  who: { handle: string; subject: string; to: string },
+  deps: { store: Store },
+): Promise<LinkResult> {
+  const { store } = deps;
+  const to = who.to.toLowerCase();
+  const owner = await ownerOf(store, who.handle);
+  if (!owner) return { state: "none" };
+  if (owner.subject !== who.subject) return { state: "taken" };
+  if (owner.wallet === to) return { state: "ok", wallet: to };
+
+  const out = await withLock(store, who.handle, async (): Promise<LinkResult> => {
+    const from = owner.wallet;
+    const sim = await getSim(store, from);
+    // one eSIM per wallet: we can't fold two into one
+    if (sim && (await getSim(store, to))) return { state: "has_sim" };
+
+    if (sim) {
+      await store.set(payKeys.sim(to), JSON.stringify(sim));
+      await store.del(payKeys.sim(from));
+    }
+    const credit = Number((await store.getDel(payKeys.credit(from))) ?? "0");
+    if (credit > 0) await store.incrBy(payKeys.credit(to), credit);
+
+    const acts = [...(await getActivity(store, from)), ...(await getActivity(store, to))]
+      .sort((a, b) => (a.at < b.at ? 1 : -1))
+      .slice(0, 40);
+    if (acts.length) await store.set(payKeys.acts(to), JSON.stringify(acts));
+    await store.del(payKeys.acts(from));
+
+    const usage = await store.getDel(`usage:${from}`);
+    if (usage && sim) await store.set(`usage:${to}`, usage);
+
+    await store.set(keys.owner(who.handle), JSON.stringify({ subject: owner.subject, wallet: to } satisfies Owner));
+    return { state: "ok", wallet: to };
   });
   return out === "busy" ? { state: "busy" } : out;
 }

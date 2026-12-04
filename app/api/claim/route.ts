@@ -23,10 +23,11 @@ export async function POST(req: Request) {
   if (result.state === "taken") return NextResponse.json({ error: "handle_taken", handle: who.handle }, { status: 403 });
   if (result.state === "busy") return NextResponse.json({ error: "busy" }, { status: 409 });
 
-  const token = createToken(who.wallet);
+  // gifts go to the wallet on record, which is their own once they have linked one
+  const token = createToken(result.wallet);
   if (!token) return NextResponse.json({ error: "not_ready" }, { status: 503 });
   const res = NextResponse.json({
-    handle: who.handle, wallet: who.wallet, delivered: result.delivered, usd: result.usd,
+    handle: who.handle, wallet: result.wallet, linked: result.wallet !== who.wallet, delivered: result.delivered, usd: result.usd,
     waiting: (await pendingFor(d.store, who.handle)).length, newSim: result.newSim,
   });
   res.cookies.set(COOKIE, token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7 * 24 * 60 * 60 });

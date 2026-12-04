@@ -614,3 +614,5 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 .claim-qr summary { cursor: pointer; color: var(--muted); }
 .claim-qr img { display: block; margin-top: 14px; border-radius: 14px; background: #fff; padding: 10px; }
 .claim-who { margin-top: 6px; }
+.claim-link { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--stone); }
+.claim-link strong { font-weight: 500; font-size: 1.1em; }

@@ -1,8 +1,10 @@
 "use client";
 import { PrivyProvider, usePrivy, useWallets } from "@privy-io/react-auth";
 import { useEffect, useRef, useState } from "react";
-import { defineChain } from "viem";
+import Link from "next/link";
+import { defineChain, toHex } from "viem";
 import { MAINNET } from "../../lib/chain.ts";
+import { linkMessage } from "../../lib/signin.ts";
 
 const robinhood = defineChain({
   id: MAINNET.id,
@@ -12,10 +14,12 @@ const robinhood = defineChain({
   blockExplorers: { default: { name: "Blockscout", url: MAINNET.explorerUrl } },
 });
 
-interface Result { handle: string; wallet: string; delivered: number; usd: number; waiting: number; newSim: boolean }
+interface Result { handle: string; wallet: string; linked: boolean; delivered: number; usd: number; waiting: number; newSim: boolean }
 interface Account { sim: { installUrl: string | null; qr: string | null } | null; balanceUsd?: number | null }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+type Eth = { request(a: { method: string; params?: unknown[] }): Promise<unknown> };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function Claim({ appId }: { appId: string }) {
@@ -72,6 +76,43 @@ function Inner() {
       setError("We couldn't check your data just now. Refresh the page to try again.");
     })().catch(() => setError("We couldn't check your data just now. Refresh the page to try again."));
   }, [ready, authenticated, hasWallet, getAccessToken]);
+
+  const [linking, setLinking] = useState(false);
+  const [linkNote, setLinkNote] = useState<string | null>(null);
+
+  // Move the eSIM to a wallet they control, so they can top it up themselves.
+  async function link() {
+    const eth = (window as unknown as { ethereum?: Eth }).ethereum;
+    if (!eth || !result) {
+      setLinkNote("No wallet found in this browser. Open vado.digital/claim inside your wallet app's browser, sign in with X there, then link.");
+      return;
+    }
+    setLinking(true);
+    setLinkNote(null);
+    try {
+      const [addr] = (await eth.request({ method: "eth_requestAccounts" })) as string[];
+      if (!addr) throw new Error("no account");
+      const issuedAt = Date.now();
+      const signature = await eth.request({ method: "personal_sign", params: [toHex(linkMessage(addr, result.handle, issuedAt)), addr] });
+      const res = await fetch("/api/link", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: await getAccessToken(), wallet: addr, issuedAt, signature }),
+      });
+      const j = (await res.json().catch(() => null)) as { wallet?: string; error?: string } | null;
+      if (res.ok && j?.wallet) setResult({ ...result, wallet: j.wallet, linked: true });
+      else {
+        setLinkNote(
+          j?.error === "has_sim" ? "That wallet already has its own Vado eSIM. Link a different wallet."
+            : j?.error === "bad_signature" ? "The signature didn't match that wallet. Try again."
+            : "Linking didn't work. Try again in a moment.",
+        );
+      }
+    } catch (e) {
+      setLinkNote(/rejected|denied/i.test(String(e)) ? "You cancelled that in your wallet." : "Linking didn't work. Try again in a moment.");
+    } finally {
+      setLinking(false);
+    }
+  }
 
   async function signOut() {
     await fetch("/api/session", { method: "DELETE" }).catch(() => {});
@@ -137,6 +178,19 @@ function Inner() {
           {result.waiting > 0 && <p className="muted">Some of your data is still being added. Refresh this page in a minute.</p>}
         </>
       )}
+      {result.linked ? (
+        <div className="claim-link">
+          <p className="muted">Linked to your wallet {short(result.wallet)}. Top up, send data and see your usage in your account.</p>
+          <Link className="btn btn-primary btn-wide" href="/app">Open my account</Link>
+        </div>
+      ) : sim ? (
+        <div className="claim-link">
+          <strong>Want to top up yourself?</strong>
+          <p className="muted">Link your own wallet. Your eSIM and balance move to it, and you can top up with USDG or stocks from your account. The eSIM on your phone stays the same.</p>
+          <button className="btn btn-ghost btn-wide" onClick={link} disabled={linking}>{linking ? "Check your wallet…" : "Link a wallet"}</button>
+          {linkNote && <p className="hint" role="status">{linkNote}</p>}
+        </div>
+      ) : null}
       <p className="muted claim-who">Signed in as @{result.handle}</p>
       <button className="btn btn-ghost btn-wide" onClick={signOut}>Sign out</button>
     </section>
