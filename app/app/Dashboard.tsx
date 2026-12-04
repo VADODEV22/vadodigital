@@ -479,7 +479,7 @@ export function Dashboard() {
       if (ok && firstSim) setSheet("esim");
       if (ok && mode === "send") {
         setNote(toHandle
-          ? `Sent. Tell @${toHandle} to open vado.digital/claim and sign in with X to get it.`
+          ? `Sent. Give @${toHandle} this link: vado.digital/to/${toHandle}`
           : `Sent. ${short(to)} can open Vado and sign in to see it.`);
       }
     } catch (e) {
@@ -835,7 +835,7 @@ export function Dashboard() {
             <p className="muted">
               {viaStock
                 ? "Sending to an X handle needs USDG, so their eSIM is paid for too."
-                : `This pays for their eSIM too. @${toHandle} gets it by signing in with X at vado.digital/claim. No wallet needed.`}
+                : `This pays for their eSIM too. @${toHandle} gets it by signing in with X at vado.digital/to/${toHandle}. No wallet needed.`}
             </p>
           ) : viaStock ? (
             <p className="muted">Paying with a stock covers their data only. To pay for their eSIM too, pay with USDG.</p>

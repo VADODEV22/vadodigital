@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default function ClaimPage() {
   return (
-    <div className="appshell claim">
+    <div className="claim">
       <ClaimShell appId={process.env.PRIVY_APP_ID ?? process.env.NEXT_PUBLIC_PRIVY_APP_ID ?? null} />
     </div>
   );

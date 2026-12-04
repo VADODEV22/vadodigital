@@ -1,11 +1,12 @@
 "use client";
 import { PrivyProvider, usePrivy, useWallets } from "@privy-io/react-auth";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { defineChain, toHex } from "viem";
 import { MAINNET } from "../../lib/chain.ts";
-import { fill, type Dict } from "../../lib/i18n.ts";
+import { countryName } from "../../lib/countries.ts";
+import { fill, type Dict, type Lang } from "../../lib/i18n.ts";
 import { linkMessage } from "../../lib/signin.ts";
+import { GiftView, type Account, type Result } from "./GiftView.tsx";
 
 const robinhood = defineChain({
   id: MAINNET.id,
@@ -15,15 +16,10 @@ const robinhood = defineChain({
   blockExplorers: { default: { name: "Blockscout", url: MAINNET.explorerUrl } },
 });
 
-interface Result { handle: string; wallet: string; linked: boolean; delivered: number; usd: number; waiting: number; newSim: boolean }
-interface Account { sim: { installUrl: string | null; qr: string | null } | null; balanceUsd?: number | null }
-
-const usd = (n: number) => `$${n.toFixed(2)}`;
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 type Eth = { request(a: { method: string; params?: unknown[] }): Promise<unknown> };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function Claim({ appId, t }: { appId: string; t: Dict }) {
+export function Claim({ appId, t, lang, handle }: { appId: string; t: Dict; lang: Lang; handle: string | null }) {
   return (
     <PrivyProvider
       appId={appId}
@@ -35,12 +31,12 @@ export function Claim({ appId, t }: { appId: string; t: Dict }) {
         appearance: { theme: "light", accentColor: "#3B4FD2", showWalletLoginFirst: false },
       }}
     >
-      <Inner t={t} />
+      <Inner t={t} lang={lang} handle={handle} />
     </PrivyProvider>
   );
 }
 
-function Inner({ t }: { t: Dict }) {
+function Inner({ t, lang, handle }: { t: Dict; lang: Lang; handle: string | null }) {
   const { ready, authenticated, login, logout, getAccessToken } = usePrivy();
   const { wallets } = useWallets();
   const hasWallet = wallets.some((w) => w.walletClientType === "privy");
@@ -124,76 +120,27 @@ function Inner({ t }: { t: Dict }) {
     setError(null);
   }
 
-  if (!ready) return <p className="muted">{t.loading}</p>;
+  // what is waiting for this handle, and what a gigabyte costs where the visitor is
+  const [pending, setPending] = useState<{ usd: number } | null>(null);
+  const [place, setPlace] = useState<{ name: string; perGb: number } | null>(null);
+  useEffect(() => {
+    if (handle) {
+      fetch(`/api/gift?handle=${handle}`).then((r) => (r.ok ? r.json() : null)).then((j: { usd?: number } | null) => setPending({ usd: j?.usd ?? 0 })).catch(() => setPending({ usd: 0 }));
+    }
+    Promise.all([fetch("/api/status").then((r) => r.json()), fetch("/api/rates/all").then((r) => r.json())])
+      .then(([st, all]: [{ country?: string | null }, { prices?: Record<string, number> }]) => {
+        const perGb = st.country ? all.prices?.[st.country] : undefined;
+        if (st.country && perGb) setPlace({ name: countryName(st.country, lang), perGb });
+      })
+      .catch(() => {});
+  }, [handle, lang]);
 
-  if (!authenticated) {
-    return (
-      <section className="panel">
-        <h1 className="claim-title">{t.claimH}</h1>
-        <p className="muted">{t.claimP}</p>
-        <button className="btn btn-primary btn-wide" onClick={login}>{t.signIn}</button>
-      </section>
-    );
-  }
-
-  if (error) {
-    return (
-      <section className="panel">
-        <h1 className="claim-title">{t.failH}</h1>
-        <p className="muted">{error}</p>
-        <button className="btn btn-ghost btn-wide" onClick={signOut}>{t.signOut}</button>
-      </section>
-    );
-  }
-
-  if (!result) return <section className="panel"><p className="muted">{t.checking}</p></section>;
-
-  const sim = account?.sim ?? null;
   return (
-    <section className="panel">
-      <h1 className="claim-title">
-        {result.delivered > 0 ? fill(t.got, { usd: usd(result.usd) }) : sim ? t.yours : t.nothing}
-      </h1>
-      {!sim && (
-        <p className="muted">
-          {result.waiting > 0
-            ? t.onWay
-            : fill(t.nobody, { h: result.handle })}
-        </p>
-      )}
-      {sim && (
-        <>
-          {typeof account?.balanceUsd === "number" && <p className="muted">{fill(t.balance, { usd: usd(account.balanceUsd) })}</p>}
-          {sim.installUrl && <a className="btn btn-primary btn-wide" href={sim.installUrl}>{t.install}</a>}
-          {sim.qr && (
-            <details className="claim-qr">
-              <summary>{t.qr}</summary>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={sim.qr} alt="eSIM install code" width={220} height={220} />
-            </details>
-          )}
-          <div className="callout">
-            <strong>{t.roamH}</strong>
-            <p>{t.roamP}</p>
-          </div>
-          {result.waiting > 0 && <p className="muted">{t.stillAdding}</p>}
-        </>
-      )}
-      {result.linked ? (
-        <div className="claim-link">
-          <p className="muted">{fill(t.linked, { w: short(result.wallet) })}</p>
-          <Link className="btn btn-primary btn-wide" href="/app">{t.openAccount}</Link>
-        </div>
-      ) : sim ? (
-        <div className="claim-link">
-          <strong>{t.wantTopUp}</strong>
-          <p className="muted">{t.linkP}</p>
-          <button className="btn btn-ghost btn-wide" onClick={link} disabled={linking}>{linking ? t.checkWallet : t.linkBtn}</button>
-          {linkNote && <p className="hint" role="status">{linkNote}</p>}
-        </div>
-      ) : null}
-      <p className="muted claim-who">{fill(t.signedAs, { h: result.handle })}</p>
-      <button className="btn btn-ghost btn-wide" onClick={signOut}>{t.signOut}</button>
-    </section>
+    <GiftView
+      t={t} handle={handle} pending={pending} place={place} ready={ready}
+      phase={error ? "error" : result ? "done" : authenticated ? "checking" : "idle"}
+      error={error} result={result} account={account} linking={linking} linkNote={linkNote}
+      onSignIn={login} onLink={link} onSignOut={signOut}
+    />
   );
 }

@@ -223,3 +223,9 @@ export async function linkWallet(
   });
   return out === "busy" ? { state: "busy" } : out;
 }
+
+/** What is waiting for a handle. Payments are public on-chain, so this is safe to show. */
+export async function pendingTotal(store: Store, handle: string): Promise<{ usd: number; count: number }> {
+  const list = await pendingFor(store, handle);
+  return { usd: list.reduce((sum, g) => sum + Number(g.amountUnits) / 1e6, 0), count: list.length };
+}

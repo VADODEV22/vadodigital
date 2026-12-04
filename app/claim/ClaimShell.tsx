@@ -9,10 +9,10 @@ import { SimMark } from "../components/SimMark.tsx";
 // The sign-in code is large, so it only loads on this page, in the browser.
 const Claim = dynamic(() => import("./Claim.tsx").then((m) => m.Claim), {
   ssr: false,
-  loading: () => <p className="muted">Loading…</p>,
+  loading: () => <p className="gift-p">…</p>,
 });
 
-export function ClaimShell({ appId }: { appId: string | null }) {
+export function ClaimShell({ appId, handle = null }: { appId: string | null; handle?: string | null }) {
   // the page is built once for everyone, so the chosen language is read in the browser
   const [lang, setLang] = useState<Lang>("en");
   useEffect(() => setLang(browserLang()), []);
@@ -20,13 +20,13 @@ export function ClaimShell({ appId }: { appId: string | null }) {
   return (
     <main className="claim-main">
       <div className="claim-top">
-        <Link href="/" className="claim-logo" aria-label="Vado home"><SimMark size={44} /></Link>
+        <Link href="/" className="claim-logo" aria-label="Vado home"><SimMark size={40} /></Link>
         <LangSwitch lang={lang} label={t.langLabel} />
       </div>
-      {appId ? <Claim appId={appId} t={t} /> : (
-        <section className="panel">
-          <h1 className="claim-title">{t.notOpenH}</h1>
-          <p className="muted">{t.notOpenP}</p>
+      {appId ? <Claim appId={appId} t={t} lang={lang} handle={handle} /> : (
+        <section className="gift-page">
+          <h1 className="gift-h">{t.notOpenH}</h1>
+          <p className="gift-p">{t.notOpenP}</p>
         </section>
       )}
     </main>
