@@ -125,7 +125,7 @@ export function RatesChecker({ guess, lang, t }: { guess: string | null; lang: L
             return (
               <p className="pack-line">
                 {fill(t.gets, { usd: `$${p.paidUsd}`, gb: gb(p.bestGb) })}
-                {p.worstGb < p.bestGb ? fill(t.orWorst, { gb: gb(p.worstGb) }) : ""}{lang === "ja" ? "。" : ". "}{t.neverExpires}
+                {p.worstGb < p.bestGb ? fill(t.orWorst, { gb: gb(p.worstGb) }) : ""}{lang === "ja" || lang === "zh" ? "。" : ". "}{t.neverExpires}
               </p>
             );
           })()}
