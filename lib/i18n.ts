@@ -30,6 +30,7 @@ export function fill(line: string, vars: Record<string, string | number>): strin
 }
 
 const en = {
+  keyCheap: "Cheaper", keyMid: "Mid", keyDear: "Pricier", keyNone: "No coverage",
   langLabel: "Language",
   navRates: "Rates", navOpen: "Open app",
   h1a: "Land anywhere.", h1b: "You're already online.",
@@ -103,6 +104,7 @@ const en = {
 export type Dict = typeof en;
 
 const es: Dict = {
+  keyCheap: "Más barato", keyMid: "Medio", keyDear: "Más caro", keyNone: "Sin cobertura",
   langLabel: "Idioma",
   navRates: "Precios", navOpen: "Abrir app",
   h1a: "Aterriza donde sea.", h1b: "Ya estás conectado.",
@@ -174,6 +176,7 @@ const es: Dict = {
 };
 
 const fr: Dict = {
+  keyCheap: "Moins cher", keyMid: "Moyen", keyDear: "Plus cher", keyNone: "Pas de couverture",
   langLabel: "Langue",
   navRates: "Tarifs", navOpen: "Ouvrir l'app",
   h1a: "Atterrissez n'importe où.", h1b: "Vous êtes déjà connecté.",
@@ -245,6 +248,7 @@ const fr: Dict = {
 };
 
 const pt: Dict = {
+  keyCheap: "Mais barato", keyMid: "Médio", keyDear: "Mais caro", keyNone: "Sem cobertura",
   langLabel: "Idioma",
   navRates: "Preços", navOpen: "Abrir app",
   h1a: "Pouse em qualquer lugar.", h1b: "Você já está online.",
@@ -316,6 +320,7 @@ const pt: Dict = {
 };
 
 const de: Dict = {
+  keyCheap: "Günstiger", keyMid: "Mittel", keyDear: "Teurer", keyNone: "Keine Abdeckung",
   langLabel: "Sprache",
   navRates: "Preise", navOpen: "App öffnen",
   h1a: "Lande irgendwo.", h1b: "Du bist schon online.",
@@ -387,6 +392,7 @@ const de: Dict = {
 };
 
 const tr: Dict = {
+  keyCheap: "Daha ucuz", keyMid: "Orta", keyDear: "Daha pahalı", keyNone: "Kapsama yok",
   langLabel: "Dil",
   navRates: "Fiyatlar", navOpen: "Uygulamayı aç",
   h1a: "Nereye inersen in.", h1b: "Zaten çevrimiçisin.",
@@ -458,9 +464,10 @@ const tr: Dict = {
 };
 
 const ja: Dict = {
+  keyCheap: "安い", keyMid: "中間", keyDear: "高い", keyNone: "未対応",
   langLabel: "言語",
   navRates: "料金", navOpen: "アプリを開く",
-  h1a: "どこに降り立っても。", h1b: "もうつながっています。",
+  h1a: "どこに降り立っても。", h1b: "もうオンライン。",
   ledeN: "{n}か国で使えるeSIMがひとつ。一度インストールして、ウォレットから支払うだけ。旅行用SIMはもう買わなくていい。",
   ledeAny: "降り立ったすべての国で使えるeSIMがひとつ。一度インストールして、ウォレットから支払うだけ。旅行用SIMはもう買わなくていい。",
   cta: "eSIMを手に入れる", check: "料金を確認する",
