@@ -1137,7 +1137,7 @@ export function Dashboard() {
               <>
                 {sheet !== "esim" && card}
                 {sheet !== "esim" && load}
-                {sheet === "load" && hasSim && auto}
+                {sheet === "load" && (hasSim || (isOwner && !autoReady)) && auto}
                 {sheet === "esim" && esim}
               </>
             )}
