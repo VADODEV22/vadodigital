@@ -1,49 +1,87 @@
 # Vado
 
-A wallet-native mobile data account. Load once from your wallet, use data in any
-country, pay per megabyte.
+One SIM. No borders.
 
-This repo holds the website, the payment contract, the supplier adapter, the
-pricing maths and the database schema. Wallet connect and payments come next.
+Vado is a mobile data account you pay for from your wallet. You install one eSIM,
+load a balance, and it works in more than 210 countries. Data is charged by the
+megabyte at the local price, and the balance never expires.
 
-## What's here
+Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 
-| Path | What it is |
-| --- | --- |
-| `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, Data Drops, capped auto-refill |
-| `contracts/src/VadoZap.sol` | Pay with a stock token or any token: swaps to USDG, then pays |
-| `contracts/test/` | 37 tests, including fuzz tests on the refill cap and the swap helper |
-| `app/` | The website (Next.js): landing page and the rates checker |
-| `app/app` | The wallet app: connect, sign in, buy an eSIM, top up, send data |
-| `app/api/rates` | Returns fee-inclusive prices for a country. Supplier cost never reaches the browser |
-| `app/api/fulfil` | Reads a payment from the chain by transaction hash and delivers it once |
-| `lib/fulfil.ts` | The deliver-exactly-once logic, with tests for retries and double requests |
-| `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
-| `lib/pricing.ts` | Fee, displayed rates, pack estimates, low-balance rule |
-| `db/schema.sql` | Postgres tables for accounts, eSIMs, payments and drops |
+## What it does
+
+- **One eSIM for every country.** Install once. Your phone joins a local network wherever you land.
+- **Pay by the megabyte.** No plans, no caps, no expiry. The app shows your balance in GB for the country you are in.
+- **Pay with USDG or a stock token.** Stock payments are swapped to USDG in the same transaction, and any unused stock is refunded.
+- **Send data to anyone.** To a wallet address, or to an X handle. The person signs in with X and needs no wallet or crypto.
+- **A page for every X handle.** `vado.digital/to/name` shows what is waiting for that handle, with its own share picture.
+- **Link a wallet later.** Someone who claimed with X can move their eSIM to their own wallet and top it up themselves.
+- **Auto top-up.** Set an amount and a 30-day limit. The balance refills when it runs low. The limit is enforced on-chain.
+- **Trip planner and price map.** See what data costs in each country before you go.
+- **Eight languages** on the landing and gift pages, with dark mode in the app.
 
 ## How the money moves
 
 1. A user calls `buySim`, `topUp` or `topUpFor` on `VadoPay`. USDG goes straight
    from their wallet to the treasury. The contract never holds funds.
 2. The contract emits one `Payment` event.
-3. The backend sees the event, works out the credit after Vado's fee
-   (`creditUsd` in `lib/pricing.ts`), and funds the user's eSIM at the supplier.
-4. Auto-refill: the user approves USDG and sets a cap with `setAutoRefill`.
-   When their balance is low the backend's operator key calls `pull`. It can
-   only move money to the treasury, and never more than the user's cap per 30 days.
+3. The server reads that payment from the chain by its transaction hash, works out
+   the credit after Vado's fee, and funds the user's eSIM at the supplier. Each
+   payment is delivered exactly once, even if the request is repeated.
+4. Paying with a stock goes through `VadoZap`, which swaps on Uniswap and then
+   pays `VadoPay`. The treasury only ever receives USDG.
 
-## Run the tests
+### Sending to an X handle
 
-Contract (needs [Foundry](https://getfoundry.sh)):
+The sender pays `topUpFor` with a stand-in address worked out from the handle.
+Nobody holds a key for that address. The server holds the gift and spends
+nothing with the supplier until the handle's owner signs in with X. Then the
+gift is delivered to their wallet through the same exactly-once path. Once a
+handle is claimed it is tied to that X account's ID, so a later change of
+username cannot collect someone else's gifts.
 
-```bash
-cd contracts
-forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0
-forge test
-```
+### Auto top-up
 
-Website and server code (needs Node 22.18 or newer):
+The user approves USDG and sets a rule with `setAutoRefill(amount, cap)`. When
+their balance is low, a small operator wallet calls `pull(user)`. The operator
+can only move the agreed amount to the treasury, and never more than the user's
+cap in 30 days. A scheduled check runs every 10 minutes from GitHub Actions.
+
+## What's in the repo
+
+| Path | What it is |
+| --- | --- |
+| `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, send data, capped auto top-up |
+| `contracts/src/VadoZap.sol` | Pay with a stock token: swaps to USDG, then pays |
+| `contracts/test/` | Contract tests, including fuzz tests on the refill cap and the swap helper |
+| `app/` | The website (Next.js): landing page, rates checker and price map |
+| `app/app` | The wallet app: connect, buy, top up, send data, install, activity |
+| `app/claim`, `app/to/[handle]` | Gift pages for data sent to an X handle |
+| `app/api/` | Server routes: rates, payment delivery, account, gifts, claim, wallet linking, auto top-up |
+| `lib/fulfil.ts` | Deliver-exactly-once logic |
+| `lib/gifts.ts` | Holding and delivering gifts sent to an X handle |
+| `lib/refill.ts`, `lib/operator.ts` | Auto top-up checks and the operator wallet |
+| `lib/zap.ts` | Quotes and orders for paying with a stock |
+| `lib/pricing.ts` | Fee, displayed rates and the low-balance rule |
+| `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
+| `lib/i18n.ts` | Site languages |
+
+The running app stores its data in Upstash Redis. `db/schema.sql` is an earlier
+Postgres design and is not used.
+
+## Contracts
+
+Robinhood Chain mainnet, chain ID 4663.
+
+| Contract | Address |
+| --- | --- |
+| VadoPay | `0xcd069CC184E2414f163C302b8D6790AA417ffBaf` |
+| VadoZap | `0x5F97152E26551d472faF5EE7F197ca949F8FB417` |
+| USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
+
+## Run it locally
+
+Needs Node 22.18 or newer.
 
 ```bash
 npm install
@@ -52,13 +90,31 @@ npm test
 npm run dev   # site at http://localhost:3000
 ```
 
-## Live rates
+Contract tests need [Foundry](https://getfoundry.sh):
 
-Without a supplier key the rates checker only knows Nigeria, from a saved
-sample. To make every country live, add `CITRUS_API_KEY` to the project's
-environment variables in Vercel and redeploy. Never put the key in the repo.
+```bash
+cd contracts
+forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0
+forge test
+```
 
-## Deploy to mainnet
+## Settings
+
+Set these in Vercel, never in the repo. `.env.example` lists them all.
+
+| Name | What it is for |
+| --- | --- |
+| `CITRUS_API_KEY` | Supplier key. Without it the rates checker only shows a saved sample |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis. Added when you connect it in Vercel's Storage tab |
+| `SESSION_SECRET` | Optional. Signs sign-in sessions |
+| `PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Optional. Turns on sending to an X handle |
+| `OPERATOR_PRIVATE_KEY` | Optional. The auto top-up operator wallet. Keep a little ETH in it for fees |
+| `CRON_SECRET` | Optional. Protects the auto top-up check. Use the same value as a GitHub Actions secret |
+
+Features whose settings are missing stay hidden, so the site works with only
+the supplier key and the database.
+
+## Deploy the contracts
 
 One tap from GitHub, no terminal:
 
@@ -66,36 +122,23 @@ One tap from GitHub, no terminal:
    `DEPLOYER_PRIVATE_KEY`. Use a fresh wallet that only holds a little ETH on
    Robinhood Chain for gas. It gets no control over the contracts.
 2. Actions tab, then "Deploy to mainnet", then Run workflow. Enter the owner
-   wallet (your main wallet or a Safe) and type MAINNET to confirm.
+   wallet and type MAINNET to confirm.
 
-The workflow runs the tests, deploys `VadoPay` and `VadoZap`, saves the
-addresses to `contracts/deployments/4663.json` and verifies the source on the
-explorer.
+The workflow runs the tests, deploys `VadoPay` and `VadoZap`, and saves the
+addresses to `contracts/deployments/4663.json`.
 
-## Pay with stocks
+## Safety notes
 
-`VadoZap` lets someone pay with a Robinhood stock token, or any other token,
-in one transaction. It swaps the token to USDG on Uniswap and pays `VadoPay`
-for them. The treasury only ever receives USDG. The zap holds nothing between
-transactions, only uses routers the owner approved, checks how much USDG
-really arrived, and refunds any unused input.
+- The contracts never hold user funds. Payments go straight to the treasury.
+- The supplier's cost never reaches the browser. Prices shown already include Vado's fee.
+- The operator wallet can only trigger top-ups users have agreed to.
+- Linking a wallet to a claimed eSIM needs both the X sign-in and a signature from that wallet.
+- The contracts have tests but no outside audit yet.
 
-## Checked and not checked
+## Status
 
-Checked against a real Citrus account: creating an eSIM, funding it, installing
-on an iPhone, getting online in Nigeria, per-megabyte billing, and the rates
-response. Charges show up several minutes late.
+Working on mainnet: buying an eSIM, topping up, paying with a stock, sending to
+a wallet, sending to an X handle and claiming it.
 
-Not checked yet:
-
-- The exact field names in the Citrus "create eSIM" and account balance
-  responses. The adapter reads them tolerantly. Compare with one real response.
-- Whether USDG supports permit, which would allow approve and pay in one step.
-- The contract has tests but no outside audit. Get one before real volume.
-
-## Next
-
-1. Event watcher that turns `Payment` events into rows in `payments`.
-2. Fulfilment job: create or fund the eSIM, mark the payment fulfilled, retry on failure.
-3. Low-balance job that calls `pull` for users with auto-refill on.
-4. Web app: connect wallet, buy and top up, install screen, balance.
+Still to come: a spend cap, a warning for very expensive countries, the app in
+more languages, and automatic refunds for gifts nobody claims.
