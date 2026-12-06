@@ -22,6 +22,19 @@ export function operatorAddress(): `0x${string}` | null {
   return account()?.address ?? null;
 }
 
+/** Whether the operator wallet has enough ETH to send a top-up. Null if it isn't set up or the chain can't be read. */
+export async function operatorGas(): Promise<{ address: `0x${string}`; wei: bigint; ok: boolean } | null> {
+  const address = operatorAddress();
+  if (!address) return null;
+  try {
+    const wei = await publicClient().getBalance({ address });
+    // a pull costs a small fraction of this; below it we'd rather warn than fail mid-sweep
+    return { address, wei, ok: wei >= 20_000_000_000_000n };
+  } catch {
+    return null;
+  }
+}
+
 export function refillChain(): RefillChain | null {
   const acct = account();
   if (!acct) return null;

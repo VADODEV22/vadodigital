@@ -18,6 +18,15 @@ export interface RefillChain {
 export type RefillOutcome = "refilled" | "not_low" | "no_rule" | "no_sim" | "limit_reached" | "cant_pay" | "busy" | "failed";
 
 const LIST = "refill:wallets";
+const lastKey = (w: string) => `refill:last:${w.toLowerCase()}`;
+
+export interface LastCheck { outcome: RefillOutcome; at: string }
+
+/** What happened the last time a low balance was acted on, so the app can say why nothing was added. */
+export async function lastCheck(store: Store, wallet: string): Promise<LastCheck | null> {
+  const raw = await store.get(lastKey(wallet));
+  return raw ? (JSON.parse(raw) as LastCheck) : null;
+}
 const lockKey = (w: string) => `refill:lock:${w}`;
 
 export async function listed(store: Store): Promise<string[]> {
@@ -33,6 +42,19 @@ export async function register(store: Store, wallet: string, on: boolean): Promi
 }
 
 export async function checkOne(
+  wallet: string,
+  deps: { store: Store; supplier: Supplier; chain: RefillChain; selfPayers?: string[]; now?: () => Date },
+): Promise<RefillOutcome> {
+  const outcome = await attempt(wallet, deps);
+  // remember results the person should hear about; a healthy balance or a check already running says nothing new
+  if (outcome === "refilled" || outcome === "limit_reached" || outcome === "cant_pay" || outcome === "failed") {
+    const at = (deps.now ? deps.now() : new Date()).toISOString();
+    await deps.store.set(lastKey(wallet), JSON.stringify({ outcome, at } satisfies LastCheck)).catch(() => {});
+  }
+  return outcome;
+}
+
+async function attempt(
   wallet: string,
   deps: { store: Store; supplier: Supplier; chain: RefillChain; selfPayers?: string[] },
 ): Promise<RefillOutcome> {

@@ -5,7 +5,7 @@ import { DEFAULT_FEE_BPS } from "../../../lib/pricing.ts";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { refillChain } from "../../../lib/operator.ts";
 import { needsRefill } from "../../../lib/pricing.ts";
-import { checkOne, listed } from "../../../lib/refill.ts";
+import { checkOne, lastCheck, listed } from "../../../lib/refill.ts";
 import { deps } from "../../../lib/server.ts";
 import { COOKIE, readToken } from "../../../lib/session.ts";
 import { dailyUse, recordUsage, type UsagePoint } from "../../../lib/usage.ts";
@@ -62,5 +62,7 @@ export async function GET() {
     heldUsd: shown(heldCents / 100),
     activity,
     usage: dailyUse(points).map((p) => ({ d: p.d, usd: shown(p.usd) })),
+    // why the last auto top-up did or didn't go through
+    auto: await lastCheck(d.store, wallet).catch(() => null),
   });
 }

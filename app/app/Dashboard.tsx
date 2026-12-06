@@ -42,6 +42,7 @@ interface Account {
   heldUsd: number;
   activity?: Activity[];
   usage?: { d: string; usd: number }[];
+  auto?: { outcome: string; at: string } | null;
 }
 type View = "overview" | "load" | "send" | "esim" | "activity" | "help";
 type Sheet = "load" | "send" | "esim";
@@ -490,6 +491,23 @@ export function Dashboard() {
 
   const autoReady = Boolean(status?.operator && roles && roles.operator.toLowerCase() === status.operator.toLowerCase());
   const autoOn = rule !== null && rule.amount > 0n;
+  // why the last auto top-up didn't happen, if it didn't
+  const autoStuck = autoOn && account?.auto
+    ? account.auto.outcome === "cant_pay" ? `Auto top-up couldn't run. This wallet needs at least ${usd(Number(formatUnits(rule!.amount, 6)))} in USDG.`
+      : account.auto.outcome === "limit_reached" ? `Auto top-up has reached your ${usd(Number(formatUnits(rule!.cap, 6)))} limit for these 30 days. Top up yourself or raise the limit.`
+      : account.auto.outcome === "failed" ? "Auto top-up didn't go through last time. We'll try again shortly."
+      : null
+    : null;
+
+  // the owner sees whether the operator wallet can pay for its transactions
+  const isOwner = Boolean(roles && wallet && roles.owner.toLowerCase() === wallet.toLowerCase());
+  const [opGas, setOpGas] = useState<bigint | null>(null);
+  useEffect(() => {
+    const c = clients();
+    if (!isOwner || !status?.operator || !c) return;
+    c.pub.getBalance({ address: status.operator }).then(setOpGas).catch(() => {});
+  }, [isOwner, status?.operator, clients]);
+  const opLow = opGas !== null && opGas < 20_000_000_000_000n;
 
   async function saveRule() {
     const c = clients();
@@ -719,6 +737,7 @@ export function Dashboard() {
             Adds {usd(Number(formatUnits(rule.amount, 6)))} from this wallet whenever your balance drops to about $1.
             Never more than {usd(Number(formatUnits(rule.cap, 6)))} in 30 days.
           </p>
+          {autoStuck && <p className="hint" role="status">{autoStuck}</p>}
           <button className="btn btn-ghost" onClick={cancelRule} disabled={autoBusy}>Turn off</button>
         </>
       ) : (
@@ -746,11 +765,15 @@ export function Dashboard() {
         </>
       )}
       {autoNote && <p className="hint" role="status">{autoNote}</p>}
+      {isOwner && opLow && status?.operator && (
+        <p className="hint" role="status">Only you see this: the operator wallet {short(status.operator)} is almost out of ETH, so top-ups will stop. Send it a little ETH on Robinhood Chain.</p>
+      )}
     </section>
-  ) : status?.operator && roles && wallet && roles.owner.toLowerCase() === wallet.toLowerCase() ? (
+  ) : status?.operator && isOwner ? (
     <section className="panel">
       <h2 className="panel-title">Auto top-up is ready to switch on</h2>
       <p className="muted">Only you see this, as the owner. One confirmation lets the server's operator wallet run top-ups that users have agreed to. It can't move funds anywhere else.</p>
+      {opLow && <p className="hint" role="status">First send a little ETH on Robinhood Chain to the operator wallet {status.operator}. It pays the small fee on each top-up.</p>}
       <button className="btn btn-primary btn-wide" onClick={switchOnAuto} disabled={autoBusy}>{autoBusy ? "Working…" : "Switch on auto top-up"}</button>
       {autoNote && <p className="hint" role="status">{autoNote}</p>}
     </section>
@@ -782,7 +805,7 @@ export function Dashboard() {
           <div className="warn" role="status">
             <p>
               <strong>You're almost out.</strong>{" "}
-              {autoOn && autoReady ? `Auto top-up will add ${usd(Number(formatUnits(rule!.amount, 6)))} shortly.` : `${usd(balance ?? 0)} left${cheapest ? `, about ${gbText(gbFor(balance ?? 0))} GB in ${place}` : ""}.`}
+              {autoOn && autoReady ? (autoStuck ?? `Auto top-up will add ${usd(Number(formatUnits(rule!.amount, 6)))} shortly.`) : `${usd(balance ?? 0)} left${cheapest ? `, about ${gbText(gbFor(balance ?? 0))} GB in ${place}` : ""}.`}
             </p>
           </div>
         )}

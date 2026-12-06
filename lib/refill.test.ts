@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fulfil, KIND, type PaymentEvent } from "./fulfil.ts";
-import { checkOne, listed, register, sweep, type RefillChain } from "./refill.ts";
+import { checkOne, lastCheck, listed, register, sweep, type RefillChain } from "./refill.ts";
 import { MemoryStore } from "./store.ts";
 import type { Supplier } from "./supplier/types.ts";
 
@@ -58,12 +58,15 @@ test("leaves a healthy balance alone", async () => {
   const { c, pulls } = chain();
   assert.equal(await checkOne(W, { store, supplier, chain: c }), "not_low");
   assert.equal(pulls(), 0);
+  assert.equal(await lastCheck(store, W), null); // nothing to tell them
 });
 
 test("stops at the monthly limit, an empty wallet, or a cancelled rule", async () => {
   const { store, supplier } = await withSim(-3.6);
   assert.equal(await checkOne(W, { store, supplier, chain: chain({ room: 1_000_000n }).c }), "limit_reached");
+  assert.equal((await lastCheck(store, W))?.outcome, "limit_reached");
   assert.equal(await checkOne(W, { store, supplier, chain: chain({ spendable: 0n }).c }), "cant_pay");
+  assert.equal((await lastCheck(store, W))?.outcome, "cant_pay");
   await register(store, W, true);
   assert.equal(await checkOne(W, { store, supplier, chain: chain({ amount: 0n }).c }), "no_rule");
   assert.deepEqual(await listed(store), []);

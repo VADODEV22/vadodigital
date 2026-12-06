@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
-import { refillChain } from "../../../lib/operator.ts";
+import { operatorGas, refillChain } from "../../../lib/operator.ts";
 import { sweep } from "../../../lib/refill.ts";
 import { deps } from "../../../lib/server.ts";
 
@@ -17,6 +17,9 @@ export async function GET(req: Request) {
   const d = deps();
   const chain = refillChain();
   if (!d || !chain) return NextResponse.json({ ran: false, reason: "not_set_up" });
+
+  const gas = await operatorGas();
+  if (gas && !gas.ok) return NextResponse.json({ ran: false, reason: "operator_needs_gas", operator: gas.address }, { status: 503 });
 
   // at most one sweep every few minutes, whoever calls
   if (!(await d.store.set("refill:sweep", "1", { nx: true, exSec: 240 }))) {
