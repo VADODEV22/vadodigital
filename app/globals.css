@@ -678,3 +678,17 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 @keyframes lang-in { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .lang-pop { animation: none; } }
 @media (max-width: 899px) { .nav-right { gap: 12px; } }
+
+/* daily spend cap */
+.capbox { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--stone); }
+.capbox h2 { margin: 0; }
+.capbox .seg { width: 100%; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 500; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* a country where data is very expensive */
+.result-warn { margin-top: 16px; padding: 14px 18px; border-radius: 16px; background: #f7e3c4; color: #5a3a06; font-size: 19px; max-width: 34em; }
+
+/* a note that came with a gift */
+.gift-quote { margin: 0; padding: 20px 22px; border-radius: 20px; background: #2b2a27; border-left: 5px solid #a3bafe; }
+.gift-quote blockquote { margin: 0; font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; color: #f2f1ec; }
+.gift-quote figcaption { margin-top: 10px; font-size: 17px; color: #8e8b83; }

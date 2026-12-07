@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { claimGifts, pendingFor } from "../../../lib/gifts.ts";
+import { claimGifts, inbox, pendingFor } from "../../../lib/gifts.ts";
 import { deps } from "../../../lib/server.ts";
 import { COOKIE, createToken } from "../../../lib/session.ts";
 import { xUser } from "../../../lib/xauth.ts";
@@ -29,6 +29,8 @@ export async function POST(req: Request) {
   const res = NextResponse.json({
     handle: who.handle, wallet: result.wallet, linked: result.wallet !== who.wallet, delivered: result.delivered, usd: result.usd,
     waiting: (await pendingFor(d.store, who.handle)).length, newSim: result.newSim,
+    // notes that came with their gifts, shown only to them
+    notes: (await inbox(d.store, who.handle).catch(() => [])).map((n) => ({ from: n.from, note: n.note })),
   });
   res.cookies.set(COOKIE, token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7 * 24 * 60 * 60 });
   return res;

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { checkCap, type CapState } from "../../../lib/cap.ts";
 import { getActivity, getSim, keys } from "../../../lib/fulfil.ts";
 import { DEFAULT_FEE_BPS } from "../../../lib/pricing.ts";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
@@ -33,6 +34,7 @@ export async function GET() {
 
   let balanceUsd: number | null = null;
   let usedUsd: number | null = null;
+  let cap: CapState | null = null;
   const usageKey = `usage:${wallet}`;
   let points = JSON.parse((await d.store.get(usageKey)) ?? "[]") as UsagePoint[];
   try {
@@ -45,6 +47,8 @@ export async function GET() {
         activity = await getActivity(d.store, wallet);
       }
     }
+    // pause or resume data if a daily cap says so
+    cap = await checkCap(wallet, d, live).catch(() => null);
     balanceUsd = shown(live.balanceUsd);
     usedUsd = live.chargedUsd === null ? null : shown(live.chargedUsd);
     if (live.chargedUsd !== null) {
@@ -62,6 +66,7 @@ export async function GET() {
     heldUsd: shown(heldCents / 100),
     activity,
     usage: dailyUse(points).map((p) => ({ d: p.d, usd: shown(p.usd) })),
+    cap,
     // why the last auto top-up did or didn't go through
     auto: await lastCheck(d.store, wallet).catch(() => null),
   });

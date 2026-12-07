@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { fill, type Dict } from "../../lib/i18n.ts";
 
-export interface Result { handle: string; wallet: string; linked: boolean; delivered: number; usd: number; waiting: number; newSim: boolean }
+export interface Result { handle: string; wallet: string; linked: boolean; delivered: number; usd: number; waiting: number; newSim: boolean; notes?: { from: string; note: string }[] }
 export interface Account { sim: { installUrl: string | null; qr: string | null } | null; balanceUsd?: number | null }
 export type Phase = "idle" | "checking" | "done" | "error";
 
@@ -77,6 +77,12 @@ export function GiftView(p: {
         {p.handle && p.handle !== r.handle && <p className="gift-note">{fill(t.wrongH, { h: p.handle, me: r.handle })}</p>}
         <h1 className="gift-h">{got ? t.poppedH : sim ? t.yours : fill(t.zeroH, { h: r.handle })}</h1>
         {got && <Holder amount={usd(r.usd)} word={t.onCard} out />}
+        {r.notes?.map((n, i) => (
+          <figure className="gift-quote" key={i}>
+            <blockquote>{n.note}</blockquote>
+            <figcaption>{fill(t.noteFrom, { w: short(n.from) })}</figcaption>
+          </figure>
+        ))}
         {got && g && p.place && (
           <>
             <p className="gift-p">{fill(t.aboutGb, { gb: gbText(g), name: p.place.name })}</p>

@@ -31,6 +31,8 @@ export function fill(line: string, vars: Record<string, string | number>): strin
 }
 
 const en = {
+  noteFrom: "From {w}",
+  pricey: "Heads up: data here is expensive. {usd} gets only about {amt}. Use Wi-Fi where you can.",
   hiHandle: "@{h},",
   sentYou: "someone sent you internet.",
   waiting: "{usd} of data is waiting for you. No wallet, no card, no catch.",
@@ -125,6 +127,8 @@ const en = {
 export type Dict = typeof en;
 
 const es: Dict = {
+  noteFrom: "De {w}",
+  pricey: "Ojo: aquí los datos son caros. Con {usd} tienes solo unos {amt}. Usa Wi-Fi cuando puedas.",
   hiHandle: "@{h},",
   sentYou: "alguien te envió internet.",
   waiting: "{usd} en datos te están esperando. Sin wallet, sin tarjeta, sin trampa.",
@@ -217,6 +221,8 @@ const es: Dict = {
 };
 
 const fr: Dict = {
+  noteFrom: "De la part de {w}",
+  pricey: "Attention : les données sont chères ici. {usd} ne donnent qu'environ {amt}. Utilisez le Wi-Fi dès que possible.",
   hiHandle: "@{h},",
   sentYou: "quelqu'un vous a envoyé de l'internet.",
   waiting: "{usd} de données vous attendent. Sans wallet, sans carte, sans piège.",
@@ -309,6 +315,8 @@ const fr: Dict = {
 };
 
 const pt: Dict = {
+  noteFrom: "De {w}",
+  pricey: "Atenção: os dados aqui são caros. {usd} dão só cerca de {amt}. Use Wi-Fi sempre que puder.",
   hiHandle: "@{h},",
   sentYou: "alguém te mandou internet.",
   waiting: "{usd} em dados estão te esperando. Sem carteira, sem cartão, sem pegadinha.",
@@ -401,6 +409,8 @@ const pt: Dict = {
 };
 
 const de: Dict = {
+  noteFrom: "Von {w}",
+  pricey: "Achtung: Daten sind hier teuer. Für {usd} bekommst du nur etwa {amt}. Nutze WLAN, wo du kannst.",
   hiHandle: "@{h},",
   sentYou: "jemand hat dir Internet geschickt.",
   waiting: "Daten für {usd} warten auf dich. Keine Wallet, keine Karte, kein Haken.",
@@ -493,6 +503,8 @@ const de: Dict = {
 };
 
 const tr: Dict = {
+  noteFrom: "Gönderen: {w}",
+  pricey: "Dikkat: burada veri pahalı. {usd} ile yalnızca yaklaşık {amt} alırsın. Mümkün olduğunda Wi-Fi kullan.",
   hiHandle: "@{h},",
   sentYou: "biri sana internet gönderdi.",
   waiting: "{usd} değerinde veri seni bekliyor. Cüzdan yok, kart yok, tuzak yok.",
@@ -585,6 +597,8 @@ const tr: Dict = {
 };
 
 const ja: Dict = {
+  noteFrom: "{w} より",
+  pricey: "ご注意：ここではデータが高額です。{usd}で約{amt}しか使えません。できるだけWi-Fiをご利用ください。",
   hiHandle: "@{h} さん、",
   sentYou: "インターネットが届いています。",
   waiting: "{usd}分のデータがあなたを待っています。ウォレットもカードも不要。裏もありません。",
@@ -677,6 +691,8 @@ const ja: Dict = {
 };
 
 const zh: Dict = {
+  noteFrom: "来自 {w}",
+  pricey: "请注意：这里的流量很贵。{usd} 只能用约 {amt}。请尽量使用 Wi-Fi。",
   hiHandle: "@{h}，",
   sentYou: "有人给你送来了流量。",
   waiting: "价值 {usd} 的流量正在等你。不用钱包，不用银行卡，没有套路。",

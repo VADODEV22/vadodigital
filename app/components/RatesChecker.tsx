@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import { CountryPicker } from "./CountryPicker.tsx";
 import { fill, type Dict, type Lang } from "../../lib/i18n.ts";
+import { dataText, priceBand } from "../../lib/pricing.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
 
 type State =
@@ -86,6 +87,9 @@ export function RatesChecker({ guess, lang, t }: { guess: string | null; lang: L
             <p className="result-where">
               {fill(t.inOn, { name, op: state.quote.cheapest.operator })}
             </p>
+            {priceBand(state.quote.cheapest.perGbUsd) !== "ok" && (
+              <p className="result-warn" role="status">{fill(t.pricey, { usd: "$10", amt: dataText(10 / state.quote.cheapest.perGbUsd) })}</p>
+            )}
           </div>
 
           <table className="networks">

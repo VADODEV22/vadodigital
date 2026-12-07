@@ -7,6 +7,7 @@ import {
 } from "viem";
 import { erc20Abi, vadoPayAbi } from "../../lib/abi.ts";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
+import { dataText, priceBand } from "../../lib/pricing.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
 import { DEPLOYMENT } from "../../lib/deployment.ts";
 import { quoteStock, vadoZapAbi, withSlippage, zapOrder, ZapAction, type StockQuote } from "../../lib/zap.ts";
@@ -43,6 +44,7 @@ interface Account {
   activity?: Activity[];
   usage?: { d: string; usd: number }[];
   auto?: { outcome: string; at: string } | null;
+  cap?: { usd: number; spentUsd: number; paused: boolean } | null;
 }
 type View = "overview" | "load" | "send" | "esim" | "activity" | "help";
 type Sheet = "load" | "send" | "esim";
@@ -57,6 +59,7 @@ const PACKS = [5, 10, 20, 50];
 // rough daily data use, for planning a trip
 const USE = { light: { label: "Light", gb: 0.3, hint: "maps and messages" }, regular: { label: "Regular", gb: 1, hint: "social and browsing" }, heavy: { label: "Heavy", gb: 3, hint: "video and hotspot" } } as const;
 type UseKey = keyof typeof USE;
+// amounts under a gigabyte read in MB
 const gbText = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
 const ACTIVITY_LABEL: Record<Activity["type"], string> = {
   esim: "Bought your eSIM",
@@ -97,6 +100,7 @@ export function Dashboard() {
   const [signedIn, setSignedIn] = useState(false);
   const [amount, setAmount] = useState("10");
   const [to, setTo] = useState("");
+  const [giftNote, setGiftNote] = useState("");
   const [cover, setCover] = useState(true);
   const [mode, setMode] = useState<"self" | "send">("self");
   const [step, setStep] = useState<Step>("idle");
@@ -420,14 +424,16 @@ export function Dashboard() {
     try {
       let hash: `0x${string}`;
       let dest = to as Address;
+      let noteLost = false;
       if (toHandle) {
         // the address that stands in for this handle until they sign in with X
         const r = await fetch("/api/handle", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle: toHandle }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle: toHandle, note: giftNote }),
         });
-        const j = (await r.json().catch(() => null)) as { address?: string } | null;
+        const j = (await r.json().catch(() => null)) as { address?: string; noteSaved?: boolean } | null;
         if (!r.ok || !j?.address || !isAddress(j.address)) throw new Error("handle lookup failed");
         dest = j.address;
+        noteLost = Boolean(giftNote.trim()) && !j.noteSaved;
       }
       if (viaStock) {
         if (!stock) return;
@@ -479,8 +485,9 @@ export function Dashboard() {
       // a brand new eSIM: go straight to installing it
       if (ok && firstSim) setSheet("esim");
       if (ok && mode === "send") {
+        setGiftNote("");
         setNote(toHandle
-          ? `Sent. Give @${toHandle} this link: vado.digital/to/${toHandle}`
+          ? `Sent. Give @${toHandle} this link: vado.digital/to/${toHandle}${noteLost ? ". Your note wasn't attached because you weren't signed in." : ""}`
           : `Sent. ${short(to)} can open Vado and sign in to see it.`);
       }
     } catch (e) {
@@ -508,6 +515,23 @@ export function Dashboard() {
     c.pub.getBalance({ address: status.operator }).then(setOpGas).catch(() => {});
   }, [isOwner, status?.operator, clients]);
   const opLow = opGas !== null && opGas < 20_000_000_000_000n;
+
+  // daily spend cap: pauses data for the rest of the day once it's reached
+  const [capBusy, setCapBusy] = useState(false);
+  const [capNote, setCapNote] = useState<string | null>(null);
+  async function changeCap(body: { usd: number | null } | { resume: true }) {
+    setCapBusy(true);
+    setCapNote(null);
+    try {
+      const res = await fetch("/api/cap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok) setCapNote(res.status === 401 ? "Sign in again to change this." : "That didn't save. Try again in a moment.");
+      await refreshAccount();
+    } catch {
+      setCapNote("That didn't save. Check your connection and try again.");
+    } finally {
+      setCapBusy(false);
+    }
+  }
 
   async function saveRule() {
     const c = clients();
@@ -599,6 +623,8 @@ export function Dashboard() {
   const dearest = quote && quote.networks.length > 0 ? quote.networks[quote.networks.length - 1]! : null;
   const spread = Boolean(cheapest && dearest && dearest.perGbUsd > cheapest.perGbUsd);
   const payDollars = Number(formatUnits(amountUnits, 6));
+  // some countries cost many times more than most; say so before money is spent there
+  const band = cheapest ? priceBand(cheapest.perGbUsd) : "ok";
   const gbFor = (dollars: number) => (cheapest && cheapest.perGbUsd > 0 ? dollars / cheapest.perGbUsd : 0);
   const place = country ? countryName(country) : "";
 
@@ -801,11 +827,28 @@ export function Dashboard() {
         </div>}
       </div>
       <div className="ov-side">
+        {band !== "ok" && cheapest && (
+          <div className="warn" role="status">
+            <p>
+              <strong>Data in {place} is {band === "extreme" ? "very expensive" : "expensive"}.</strong>{" "}
+              {usd(cheapest.perGbUsd)} per GB on the cheapest network, so $10 is only about {dataText(10 / cheapest.perGbUsd)}. Use Wi-Fi where you can.
+              {hasSim && !account?.cap && <>{" "}<button className="linkish" onClick={() => go("esim")}>Set a daily cap</button></>}
+            </p>
+          </div>
+        )}
+        {account?.cap?.paused && (
+          <div className="warn" role="status">
+            <p>
+              <strong>Data is paused.</strong> You reached today's {usd(account.cap.usd)} cap. It comes back tomorrow.{" "}
+              <button className="linkish" onClick={() => changeCap({ resume: true })} disabled={capBusy}>{capBusy ? "Working…" : "Carry on today"}</button>
+            </p>
+          </div>
+        )}
         {low && (
           <div className="warn" role="status">
             <p>
               <strong>You're almost out.</strong>{" "}
-              {autoOn && autoReady ? (autoStuck ?? `Auto top-up will add ${usd(Number(formatUnits(rule!.amount, 6)))} shortly.`) : `${usd(balance ?? 0)} left${cheapest ? `, about ${gbText(gbFor(balance ?? 0))} GB in ${place}` : ""}.`}
+              {autoOn && autoReady ? (autoStuck ?? `Auto top-up will add ${usd(Number(formatUnits(rule!.amount, 6)))} shortly.`) : `${usd(balance ?? 0)} left${cheapest ? `, about ${dataText(gbFor(balance ?? 0))} in ${place}` : ""}.`}
             </p>
           </div>
         )}
@@ -814,7 +857,7 @@ export function Dashboard() {
             <div className="tile tile-indigo">
               <span>
                 Data balance
-                {balance !== null && cheapest && <em>about {gbText(gbFor(balance))} GB in {place}</em>}
+                {balance !== null && cheapest && <em>about {dataText(gbFor(balance))} in {place}</em>}
               </span>
               <strong>{balance === null ? "…" : usd(balance)}</strong>
             </div>
@@ -854,6 +897,12 @@ export function Dashboard() {
             <span>{status?.x ? "Their X handle or wallet address" : "Their wallet address"}</span>
             <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder={status?.x ? "@handle or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
           </label>
+          {toHandle && (
+            <label className="field">
+              <span>Add a note (optional)</span>
+              <input value={giftNote} onChange={(e) => setGiftNote(e.target.value.slice(0, 120))} placeholder="Safe travels" maxLength={120} />
+            </label>
+          )}
           {toHandle ? (
             <p className="muted">
               {viaStock
@@ -882,11 +931,14 @@ export function Dashboard() {
         </label>
         <p className="amount-gb">
           {cheapest && payDollars > 0
-            ? `about ${gbText(gbFor(payDollars))} GB in ${place}`
+            ? `about ${dataText(gbFor(payDollars))} in ${place}`
             : account && account.heldUsd > 0 && !hasSim
               ? `plus ${usd(account.heldUsd)} waiting from a gift`
               : "of data balance"}
         </p>
+        {band !== "ok" && cheapest && payDollars > 0 && (
+          <p className="hint" role="status">Data in {place} is {band === "extreme" ? "very expensive" : "expensive"}. This won't last long there.</p>
+        )}
       </div>
       <input
         className="slider" type="range" min={2} max={100} step={1} value={sliderValue} aria-label="Amount"
@@ -1018,8 +1070,29 @@ export function Dashboard() {
             : "Set the Vado line as your mobile data line when you travel."}
         </li>
       </ol>
+      <div className="capbox">
+        <div className="paywith">
+          <h2 className="panel-title">Daily spend cap</h2>
+          <span className={`state${account?.cap ? " is-on" : ""}`}>{account?.cap ? (account.cap.paused ? "Paused" : "On") : "Off"}</span>
+        </div>
+        <p className="muted">
+          {account?.cap
+            ? account.cap.paused
+              ? `You've used ${usd(account.cap.spentUsd)} today, so data is paused until tomorrow.`
+              : `${usd(account.cap.spentUsd)} of ${usd(account.cap.usd)} used today. Data pauses within minutes of reaching it and comes back the next day.`
+            : "Pick the most you want to spend in a day. When you reach it, data pauses until tomorrow, so a busy day can't empty your balance."}
+        </p>
+        <div className="seg" role="group" aria-label="Daily spend cap">
+          <button className={!account?.cap ? "is-on" : ""} aria-pressed={!account?.cap} disabled={capBusy} onClick={() => account?.cap && changeCap({ usd: null })}>Off</button>
+          {[1, 3, 5, 10].map((n) => (
+            <button key={n} className={account?.cap?.usd === n ? "is-on" : ""} aria-pressed={account?.cap?.usd === n} disabled={capBusy} onClick={() => account?.cap?.usd !== n && changeCap({ usd: n })}>${n}</button>
+          ))}
+        </div>
+        {account?.cap?.paused && <button className="btn btn-ghost btn-wide" onClick={() => changeCap({ resume: true })} disabled={capBusy}>{capBusy ? "Working…" : "Carry on today"}</button>}
+        {capNote && <p className="hint" role="status">{capNote}</p>}
+      </div>
       <dl className="kv">
-        <div><dt>Status</dt><dd>Active</dd></div>
+        <div><dt>Status</dt><dd>{account?.cap?.paused ? "Paused by your cap" : "Active"}</dd></div>
         <div><dt>eSIM number</dt><dd>ending {account?.sim?.last4 ?? "…"}</dd></div>
         {account?.sim?.createdAt && (
           <div><dt>Issued</dt><dd>{new Date(account.sim.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</dd></div>

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   cheapestNetwork, creditCents, creditUsd, displayPerGbUsd, estimateGb,
-  feeUnits, needsRefill, quotePacks,
+  dataText, feeUnits, needsRefill, priceBand, quotePacks,
 } from "./pricing.ts";
 import type { CountryRates } from "./supplier/types.ts";
 
@@ -78,4 +78,20 @@ test("refill triggers at or below the threshold", () => {
   assert.equal(needsRefill(1.2), false);
   assert.equal(needsRefill(1.0), true);
   assert.equal(needsRefill(0.3), true);
+});
+
+test("very expensive countries are flagged, ordinary ones are not", () => {
+  assert.equal(priceBand(1.03), "ok");
+  assert.equal(priceBand(9.99), "ok");
+  assert.equal(priceBand(10), "pricey");
+  assert.equal(priceBand(49.44), "pricey");
+  assert.equal(priceBand(446.38), "extreme");
+});
+
+test("small amounts of data read in MB, not as 0.0 GB", () => {
+  assert.equal(dataText(19.4), "19 GB");
+  assert.equal(dataText(9.71), "9.7 GB");
+  assert.equal(dataText(0.202), "200 MB");
+  assert.equal(dataText(0.0224), "20 MB");
+  assert.equal(dataText(0.004), "4 MB");
 });

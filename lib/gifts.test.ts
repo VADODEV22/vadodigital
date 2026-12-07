@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getActivity, getSim, keys as payKeys, type PaymentEvent } from "./fulfil.ts";
-import { claimGifts, cleanHandle, handleAddress, handleFor, holdGift, linkWallet, pendingFor, registerHandle } from "./gifts.ts";
+import { claimGifts, cleanHandle, cleanNote, handleAddress, handleFor, holdGift, inbox, linkWallet, pendingFor, registerHandle, saveNote } from "./gifts.ts";
 import { MemoryStore } from "./store.ts";
 import { SupplierError, type Supplier } from "./supplier/types.ts";
 
@@ -140,4 +140,25 @@ test("a wallet that already has an eSIM cannot take a second one", async () => {
   assert.deepEqual(await linkWallet({ handle: "sam", subject: "x1", to: OWN }, { store }), { state: "has_sim" });
   assert.equal((await getSim(store, WALLET))?.iccid, "89001");
   assert.deepEqual(await linkWallet({ handle: "nobody", subject: "x1", to: OWN }, { store }), { state: "none" });
+});
+
+test("a note travels with its gift and shows up when the gift is opened", async () => {
+  const store = new MemoryStore();
+  const { supplier } = fakeSupplier();
+  assert.equal(cleanNote("  safe   travels,\n see you soon  "), "safe travels, see you soon");
+  assert.equal(cleanNote(" \n "), null);
+  assert.equal(cleanNote("x".repeat(300))?.length, 120);
+
+  await saveNote(store, "sam", PAYER, "Safe travels");
+  await holdGift(gift(7n, "sam"), "sam", { store });
+  await holdGift(gift(8n, "sam", 5, 0), "sam", { store }); // a second gift from the same sender has no note
+  const held = await pendingFor(store, "sam");
+  assert.equal(held[0]?.note, "Safe travels");
+  assert.equal(held[1]?.note, undefined);
+  assert.deepEqual(await inbox(store, "sam"), []); // not readable before the gift is claimed
+
+  await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
+  const notes = await inbox(store, "sam");
+  assert.equal(notes.length, 1);
+  assert.deepEqual([notes[0]?.from, notes[0]?.note, notes[0]?.usd], [PAYER, "Safe travels", 10]);
 });

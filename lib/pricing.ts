@@ -90,6 +90,21 @@ export function quotePacks(
   });
 }
 
+export type PriceBand = "ok" | "pricey" | "extreme";
+
+/** How a country's price per GB compares: most are fine, some are dear, a few are eye-watering. */
+export function priceBand(perGbUsd: number): PriceBand {
+  return perGbUsd >= 50 ? "extreme" : perGbUsd >= 10 ? "pricey" : "ok";
+}
+
+/** A data amount people can read: "9.7 GB", or "220 MB" when it's under a gigabyte. */
+export function dataText(gb: number): string {
+  if (gb >= 10) return `${gb.toFixed(0)} GB`;
+  if (gb >= 1) return `${gb.toFixed(1)} GB`;
+  const mb = gb * 1000;
+  return `${mb >= 10 ? Math.round(mb / 10) * 10 : Math.max(1, Math.round(mb))} MB`;
+}
+
 export function needsRefill(balanceUsd: number, thresholdUsd = LOW_BALANCE_USD): boolean {
   return balanceUsd <= thresholdUsd;
 }

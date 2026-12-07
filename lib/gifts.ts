@@ -23,6 +23,8 @@ export interface HeldGift {
   kind: number;
   txHash: string;
   at: string;
+  /** A short message from the sender, shown when the gift is opened. */
+  note?: string;
 }
 
 export const keys = {
@@ -30,12 +32,33 @@ export const keys = {
   gifts: (handle: string) => `xgift:${handle}`,
   lock: (handle: string) => `xlock:${handle}`,
   owner: (handle: string) => `xowner:${handle}`,
+  note: (handle: string, payer: string) => `xnote:${handle}:${payer.toLowerCase()}`,
+  inbox: (handle: string) => `xinbox:${handle}`,
 };
 
 /** "@Vado_Digital " -> "vado_digital". Null if it is not a valid X handle. */
 export function cleanHandle(raw: string): string | null {
   const h = raw.trim().replace(/^@/, "");
   return /^[A-Za-z0-9_]{1,15}$/.test(h) ? h.toLowerCase() : null;
+}
+
+/** A sender's note, tidied: one line, no control characters, at most 120 characters. Null if nothing is left. */
+export function cleanNote(raw: string): string | null {
+  const note = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120).trim();
+  return note || null;
+}
+
+/** Keep a note for the gift this sender is about to pay for. It waits a day at most. */
+export async function saveNote(store: Store, handle: string, payer: string, note: string): Promise<void> {
+  await store.set(keys.note(handle, payer), note, { exSec: 24 * 60 * 60 });
+}
+
+export interface GiftNote { from: string; note: string; usd: number; at: string }
+
+/** Notes that came with gifts this handle has received, newest first. */
+export async function inbox(store: Store, handle: string): Promise<GiftNote[]> {
+  const raw = await store.get(keys.inbox(handle));
+  return raw ? (JSON.parse(raw) as GiftNote[]) : [];
 }
 
 /** The stand-in address for a handle. Always the same for the same handle. */
@@ -105,9 +128,11 @@ export async function holdGift(
     if (again) return again;
     const list = await pendingFor(store, handle);
     if (!list.some((g) => g.id === String(ev.id))) {
+      const note = await store.getDel(keys.note(handle, ev.payer)).catch(() => null);
       list.push({
         id: String(ev.id), payer: ev.payer.toLowerCase(), amountUnits: String(ev.amountUnits),
         simFeeUnits: String(ev.simFeeUnits), kind: ev.kind, txHash: ev.txHash, at,
+        ...(note ? { note } : {}),
       });
       await store.set(keys.gifts(handle), JSON.stringify(list));
     }
@@ -155,6 +180,7 @@ export async function claimGifts(
     let delivered = 0;
     let usd = 0;
     let newSim = false;
+    const notes: GiftNote[] = [];
     for (const g of list) {
       const result = await fulfil(
         {
@@ -167,9 +193,14 @@ export async function claimGifts(
         delivered += 1;
         usd += Number(g.amountUnits) / 1e6;
         newSim = newSim || result.record.newSim;
+        if (g.note) notes.push({ from: g.payer, note: g.note, usd: Number(g.amountUnits) / 1e6, at: g.at });
       } else {
         left.push(g);
       }
+    }
+    if (notes.length) {
+      const all = [...notes.reverse(), ...(await inbox(store, who.handle))].slice(0, 5);
+      await store.set(keys.inbox(who.handle), JSON.stringify(all)).catch(() => {});
     }
     if (left.length) await store.set(keys.gifts(who.handle), JSON.stringify(left));
     else await store.del(keys.gifts(who.handle));

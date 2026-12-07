@@ -17,6 +17,9 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **A page for every X handle.** `vado.digital/to/name` shows what is waiting for that handle, with its own share picture.
 - **Link a wallet later.** Someone who claimed with X can move their eSIM to their own wallet and top it up themselves.
 - **Auto top-up.** Set an amount and a 30-day limit. The balance refills when it runs low. The limit is enforced on-chain.
+- **Daily spend cap.** Pick the most you want to spend in a day. Data pauses when you reach it and comes back the next day.
+- **Expensive country warning.** A clear heads-up, in the app and the rates checker, where data costs $10 per GB or more.
+- **Gift notes.** Add a short message to data sent to an X handle. It shows when the gift is opened.
 - **Trip planner and price map.** See what data costs in each country before you go.
 - **Eight languages** on the landing and gift pages, with dark mode in the app.
 
@@ -47,6 +50,15 @@ their balance is low, a small operator wallet calls `pull(user)`. The operator
 can only move the agreed amount to the treasury, and never more than the user's
 cap in 30 days. A scheduled check runs every 10 minutes from GitHub Actions.
 
+### Daily spend cap
+
+The cap is checked every 10 minutes and whenever the app is opened. When today's
+spend reaches it, the eSIM is paused at the supplier. It resumes on the first
+check of the next day (UTC), or sooner if the user raises the cap, removes it or
+chooses to carry on. No money moves, so the balance is never at risk. Usage
+figures arrive a few minutes late, so a cap is reached within minutes, not to
+the cent.
+
 ## What's in the repo
 
 | Path | What it is |
@@ -61,6 +73,7 @@ cap in 30 days. A scheduled check runs every 10 minutes from GitHub Actions.
 | `lib/fulfil.ts` | Deliver-exactly-once logic |
 | `lib/gifts.ts` | Holding and delivering gifts sent to an X handle |
 | `lib/refill.ts`, `lib/operator.ts` | Auto top-up checks and the operator wallet |
+| `lib/cap.ts` | Daily spend cap: pausing and resuming data |
 | `lib/zap.ts` | Quotes and orders for paying with a stock |
 | `lib/pricing.ts` | Fee, displayed rates and the low-balance rule |
 | `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
@@ -140,5 +153,5 @@ addresses to `contracts/deployments/4663.json`.
 Working on mainnet: buying an eSIM, topping up, paying with a stock, sending to
 a wallet, sending to an X handle and claiming it.
 
-Still to come: a spend cap, a warning for very expensive countries, the app in
-more languages, and automatic refunds for gifts nobody claims.
+Still to come: the app in more languages, sending by link, and automatic
+refunds for gifts nobody claims.
