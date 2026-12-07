@@ -38,3 +38,8 @@ export const erc20Abi = [
   { type: "function", name: "allowance", stateMutability: "view", inputs: [{ name: "o", type: "address" }, { name: "s", type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "approve", stateMutability: "nonpayable", inputs: [{ name: "s", type: "address" }, { name: "a", type: "uint256" }], outputs: [{ type: "bool" }] },
 ] as const;
+
+export const vadoBatchAbi = [
+  { type: "function", name: "sendMany", stateMutability: "nonpayable", inputs: [{ name: "recipients", type: "address[]" }, { name: "amountEach", type: "uint256" }, { name: "coverSimFee", type: "bool" }], outputs: [{ name: "firstId", type: "uint256" }] },
+  { type: "event", name: "BatchSent", inputs: [{ name: "sender", type: "address", indexed: true }, { name: "count", type: "uint256", indexed: false }, { name: "amountEach", type: "uint256", indexed: false }, { name: "total", type: "uint256", indexed: false }] },
+] as const;

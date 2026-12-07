@@ -3,7 +3,7 @@ import type { Hex } from "viem";
 import { DEPLOYMENT } from "../../../lib/deployment.ts";
 import { fulfil } from "../../../lib/fulfil.ts";
 import { claimGifts, handleFor, holdGift, ownerOf } from "../../../lib/gifts.ts";
-import { paymentFromTx } from "../../../lib/onchain.ts";
+import { paymentsFromTx } from "../../../lib/onchain.ts";
 import { deps } from "../../../lib/server.ts";
 
 export const runtime = "nodejs";
@@ -19,8 +19,33 @@ export async function POST(req: Request) {
   const d = deps();
   if (!d) return NextResponse.json({ error: "not_ready" }, { status: 503 });
 
-  const payment = await paymentFromTx(txHash as Hex);
+  const payments = await paymentsFromTx(txHash as Hex);
+  const payment = payments[0];
   if (!payment) return NextResponse.json({ error: "no_payment" }, { status: 404 });
+
+  // A bulk send: many gifts in one transaction. Each is handled exactly once, so
+  // if this is interrupted the same call can simply be made again.
+  if (payments.length > 1) {
+    let held = 0;
+    let delivered = 0;
+    for (const p of payments) {
+      const h = await handleFor(d.store, p.recipient);
+      if (h) {
+        const r = await holdGift(p, h, d);
+        if (r.state === "busy") return NextResponse.json({ state: "busy" }, { status: 409 });
+        const owner = await ownerOf(d.store, h);
+        if (owner) await claimGifts({ handle: h, ...owner }, d).catch(() => {});
+        held += 1;
+      } else {
+        const r = await fulfil(p, { ...d, selfPayers: [DEPLOYMENT.vadoZap] });
+        if (r.state === "busy") return NextResponse.json({ state: "busy" }, { status: 409 });
+        if (r.state === "retry") return NextResponse.json({ state: "retry" }, { status: 502 });
+        if (r.state === "review") return NextResponse.json({ state: "review" }, { status: 202 });
+        delivered += 1;
+      }
+    }
+    return NextResponse.json({ state: "done", outcome: "bulk", count: payments.length, held, delivered });
+  }
 
   // Paid to an X handle: keep it until they sign in, or pass it on if they already have.
   const handle = await handleFor(d.store, payment.recipient);

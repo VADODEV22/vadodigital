@@ -5,7 +5,7 @@ import {
   createPublicClient, createWalletClient, custom, defineChain, formatUnits, isAddress, parseUnits,
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
-import { erc20Abi, vadoPayAbi } from "../../lib/abi.ts";
+import { erc20Abi, vadoBatchAbi, vadoPayAbi } from "../../lib/abi.ts";
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import { dataText, priceBand } from "../../lib/pricing.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
@@ -99,7 +99,8 @@ export function Dashboard() {
   const [account, setAccount] = useState<Account | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [amount, setAmount] = useState("10");
-  const [to, setTo] = useState("");
+  const [toRaw, setTo] = useState("");
+  const to = toRaw.trim();
   const [giftNote, setGiftNote] = useState("");
   const [cover, setCover] = useState(true);
   const [mode, setMode] = useState<"self" | "send">("self");
@@ -365,17 +366,25 @@ export function Dashboard() {
   // the stock route can't add someone else's eSIM fee, so that stays a USDG-only option
   // sending to an X handle always pays for their eSIM, since they are probably new
   const toHandle = mode === "send" && status?.x ? asHandle(to) : null;
-  const coverFee = toHandle ? true : cover;
+  // several handles at once: a bulk send, the same amount to each
+  const tokens = to.split(/[\s,]+/).filter(Boolean);
+  const manyTyped = mode === "send" && Boolean(status?.x) && tokens.length > 1;
+  const badTokens = manyTyped ? tokens.filter((x) => !asHandle(x)) : [];
+  const maxMany = DEPLOYMENT.vadoBatch ? 50 : 10;
+  const many = manyTyped && badTokens.length === 0 ? [...new Set(tokens.map((x) => asHandle(x)!))] : null;
+  const tooMany = Boolean(many && many.length > maxMany);
+  const people = BigInt(many ? many.length : 1);
+  const coverFee = toHandle || many ? true : cover;
   const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : coverFee && !viaStock ? fees.sim : 0n) : 0n;
-  const totalUnits = amountUnits + feeUnits;
+  const totalUnits = (amountUnits + feeUnits) * people;
   const tooSmall = fees !== null && amountUnits < fees.min;
   const stock = viaStock ? holdings?.find((h) => h.address === stockAddr) ?? null : null;
   const stockMax = stockQuote ? withSlippage(stockQuote.amountIn) : null;
   const tooPoor = viaStock
     ? Boolean(stock && stockMax !== null && stockMax > BigInt(stock.balance))
     : usdg !== null && totalUnits > usdg;
-  const badTo = mode === "send" && !isAddress(to) && !toHandle;
-  const handleNeedsUsdg = Boolean(toHandle && viaStock);
+  const badTo = mode === "send" && !isAddress(to) && !toHandle && !(many && !tooMany);
+  const handleNeedsUsdg = Boolean((toHandle || many) && viaStock);
   const busy = step !== "idle" && step !== "done";
   const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && !handleNeedsUsdg && amountUnits > 0n
     && (!viaStock || (stock !== null && stockQuote !== null));
@@ -434,6 +443,49 @@ export function Dashboard() {
         if (!r.ok || !j?.address || !isAddress(j.address)) throw new Error("handle lookup failed");
         dest = j.address;
         noteLost = Boolean(giftNote.trim()) && !j.noteSaved;
+      }
+      if (many) {
+        // one stand-in address per handle, and the note saved for each
+        const r = await fetch("/api/handle", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handles: many, note: giftNote }),
+        });
+        const j = (await r.json().catch(() => null)) as { people?: { handle: string; address: string }[]; noteSaved?: boolean } | null;
+        if (!r.ok || !j?.people || j.people.length !== many.length || j.people.some((x) => !isAddress(x.address))) throw new Error("handle lookup failed");
+        const addrs = j.people.map((x) => x.address as Address);
+        const spender = DEPLOYMENT.vadoBatch ?? status.contracts.vadoPay;
+        const need = DEPLOYMENT.vadoBatch ? totalUnits : totalUnits + reserve;
+        const allowance = await c.pub.readContract({ address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, spender] });
+        if (allowance < need) {
+          setStep("approve");
+          const h = await c.wal.writeContract({ address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [spender, DEPLOYMENT.vadoBatch ? totalUnits : totalUnits + reserve * 12n] });
+          await c.pub.waitForTransactionReceipt({ hash: h });
+        }
+        setStep("pay");
+        let allOk = true;
+        if (DEPLOYMENT.vadoBatch) {
+          // everyone in one transaction
+          const h = await c.wal.writeContract({ address: DEPLOYMENT.vadoBatch, abi: vadoBatchAbi, functionName: "sendMany", args: [addrs, amountUnits, true] });
+          const receipt = await c.pub.waitForTransactionReceipt({ hash: h });
+          if (receipt.status !== "success") throw new Error("payment reverted");
+          setStep("deliver");
+          allOk = await deliver(h);
+        } else {
+          // no batch helper yet: one payment per person
+          for (let i = 0; i < addrs.length; i++) {
+            setNote(`Sending ${i + 1} of ${addrs.length}. Confirm each one in your wallet.`);
+            const h = await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [addrs[i]!, amountUnits, true] });
+            const receipt = await c.pub.waitForTransactionReceipt({ hash: h });
+            if (receipt.status !== "success") throw new Error("payment reverted");
+            allOk = (await deliver(h)) && allOk;
+          }
+        }
+        await Promise.all([refreshAccount(), refreshChain()]);
+        setStep(allOk ? "done" : "idle");
+        if (allOk) {
+          setGiftNote("");
+          setNote(`Sent to ${many.length} people. Their links: ${many.map((h) => `vado.digital/to/${h}`).join(", ")}${giftNote.trim() && !j.noteSaved ? ". Your note wasn't attached because you weren't signed in." : ""}`);
+        }
+        return;
       }
       if (viaStock) {
         if (!stock) return;
@@ -895,15 +947,25 @@ export function Dashboard() {
         <>
           <label className="field">
             <span>{status?.x ? "Their X handle or wallet address" : "Their wallet address"}</span>
-            <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder={status?.x ? "@handle or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+            <input value={toRaw} onChange={(e) => setTo(e.target.value)} placeholder={status?.x ? "@handle, several @handles, or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
           </label>
-          {toHandle && (
+          {(toHandle || many) && (
             <label className="field">
               <span>Add a note (optional)</span>
               <input value={giftNote} onChange={(e) => setGiftNote(e.target.value.slice(0, 120))} placeholder="Safe travels" maxLength={120} />
             </label>
           )}
-          {toHandle ? (
+          {many ? (
+            <p className="muted">
+              {viaStock
+                ? "Sending to X handles needs USDG, so their eSIMs are paid for too."
+                : tooMany
+                  ? `That's ${many.length} people. The most in one go is ${maxMany}.`
+                  : `${many.length} people. ${usd(Number(formatUnits(amountUnits, 6)))} of data and a ${fees ? usd(Number(formatUnits(fees.sim, 6))) : "$3.00"} eSIM each, ${usd(Number(formatUnits(totalUnits, 6)))} in total.${DEPLOYMENT.vadoBatch ? " One payment covers everyone." : ` Your wallet will ask you to confirm ${many.length} payments, one per person.`}`}
+            </p>
+          ) : badTokens.length > 0 ? (
+            <p className="muted">To send to several people, every name needs an @ in front. Check: {badTokens.slice(0, 3).join(", ")}.</p>
+          ) : toHandle ? (
             <p className="muted">
               {viaStock
                 ? "Sending to an X handle needs USDG, so their eSIM is paid for too."
@@ -1037,7 +1099,7 @@ export function Dashboard() {
           : tooSmall && fees ? `The smallest amount is ${usd(Number(formatUnits(fees.min, 6)))}.`
           : viaStock && stock && quoteState === "none" ? `There's no market to swap ${stock.symbol} to USDG right now. Pick another stock or pay with USDG.`
           : tooPoor ? `You don't have enough ${stock ? stock.symbol : "USDG"} in this wallet.`
-          : badTo ? (status?.x ? "Enter their X handle, like @name, or a wallet address." : "Enter the wallet address to send to.")
+          : badTo ? (status?.x ? "Enter their X handle, like @name, or a wallet address. For several people, separate the @handles with spaces." : "Enter the wallet address to send to.")
           : step === "done" ? "Done. Your balance is updated."
           : ""}
       </p>

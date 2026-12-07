@@ -14,6 +14,7 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **Pay by the megabyte.** No plans, no caps, no expiry. The app shows your balance in GB for the country you are in.
 - **Pay with USDG or a stock token.** Stock payments are swapped to USDG in the same transaction, and any unused stock is refunded.
 - **Send data to anyone.** To a wallet address, or to an X handle. The person signs in with X and needs no wallet or crypto.
+- **Send to many people at once.** Type several @handles and one payment covers everyone, each with their own eSIM and gift page.
 - **A page for every X handle.** `vado.digital/to/name` shows what is waiting for that handle, with its own share picture.
 - **Link a wallet later.** Someone who claimed with X can move their eSIM to their own wallet and top it up themselves.
 - **Auto top-up.** Set an amount and a 30-day limit. The balance refills when it runs low. The limit is enforced on-chain.
@@ -43,6 +44,18 @@ gift is delivered to their wallet through the same exactly-once path. Once a
 handle is claimed it is tied to that X account's ID, so a later change of
 username cannot collect someone else's gifts.
 
+### Bulk send
+
+Several handles in the send box become one `sendMany` call on `VadoBatch`. It
+takes exactly the total from the sender, pays `VadoPay` once per person, and
+ends the transaction holding nothing. If one gift fails, all of them are
+undone. The server reads every `Payment` event in that transaction and takes
+the real sender from the helper's own `BatchSent` event. Until `VadoBatch` is
+deployed, the app falls back to one payment per person, up to 10 people.
+
+To deploy it: Actions tab, then "Deploy bulk send", then Run workflow, and type
+MAINNET. It uses the same `DEPLOYER_PRIVATE_KEY` secret as the main deploy.
+
 ### Auto top-up
 
 The user approves USDG and sets a rule with `setAutoRefill(amount, cap)`. When
@@ -65,6 +78,7 @@ the cent.
 | --- | --- |
 | `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, send data, capped auto top-up |
 | `contracts/src/VadoZap.sol` | Pay with a stock token: swaps to USDG, then pays |
+| `contracts/src/VadoBatch.sol` | Bulk send: pays for up to 50 recipients in one transaction and holds nothing |
 | `contracts/test/` | Contract tests, including fuzz tests on the refill cap and the swap helper |
 | `app/` | The website (Next.js): landing page, rates checker and price map |
 | `app/app` | The wallet app: connect, buy, top up, send data, install, activity |
@@ -91,6 +105,7 @@ Robinhood Chain mainnet, chain ID 4663.
 | VadoPay | `0xcd069CC184E2414f163C302b8D6790AA417ffBaf` |
 | VadoZap | `0x5F97152E26551d472faF5EE7F197ca949F8FB417` |
 | USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
+| VadoBatch | Not deployed yet. See "Bulk send" above |
 
 ## Run it locally
 

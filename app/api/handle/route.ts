@@ -10,7 +10,24 @@ export const runtime = "nodejs";
 // Gives the address to pay when sending data to an X handle. It only links a
 // handle to its fixed stand-in address, so it is safe for anyone to call.
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as { handle?: string; note?: string } | null;
+  const body = (await req.json().catch(() => null)) as { handle?: string; handles?: string[]; note?: string } | null;
+
+  // many handles at once, for a bulk send
+  if (Array.isArray(body?.handles)) {
+    const list = [...new Set(body.handles.map((h) => cleanHandle(String(h))))];
+    if (list.length === 0 || list.length > 50 || list.some((h) => h === null)) return NextResponse.json({ error: "bad_handle" }, { status: 400 });
+    const store = storeFromEnv();
+    if (!store || !xConfig()) return NextResponse.json({ error: "not_ready" }, { status: 503 });
+    const note = cleanNote(body.note ?? "");
+    const sender = note ? readToken((await cookies()).get(COOKIE)?.value) : null;
+    const people = [];
+    for (const h of list as string[]) {
+      people.push({ handle: h, address: await registerHandle(store, h) });
+      if (note && sender) await saveNote(store, h, sender, note).catch(() => {});
+    }
+    return NextResponse.json({ people, noteSaved: Boolean(note && sender) });
+  }
+
   const handle = cleanHandle(body?.handle ?? "");
   if (!handle) return NextResponse.json({ error: "bad_handle" }, { status: 400 });
 
