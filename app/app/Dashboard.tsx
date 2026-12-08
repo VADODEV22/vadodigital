@@ -1090,7 +1090,7 @@ export function Dashboard() {
         </label>
         <p className="amount-gb">
           {cheapest && payDollars > 0
-            ? `about ${dataText(gbFor(payDollars))} in ${place}`
+            ? `about ${dataText(gbFor(payDollars) * (rewards && rewards.tier > 0 ? 95 / 85 : 1))} in ${place}`
             : account && account.heldUsd > 0 && !hasSim
               ? `plus ${usd(account.heldUsd)} waiting from a gift`
               : "of data balance"}
