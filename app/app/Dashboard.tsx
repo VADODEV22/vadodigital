@@ -1166,9 +1166,9 @@ export function Dashboard() {
       <dl className="sum">
         <div><dt>Data balance</dt><dd>{usd(payDollars)}</dd></div>
         {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
-        {rewards && rewards.tier > 0 && <div><dt>VD holder price</dt><dd>10% more data</dd></div>}
+        {rewards && rewards.tier > 0 && <div><dt>VD holder discount</dt><dd>10% off</dd></div>}
         {rewards?.vd.live && rewards.tier === 0 && rewards.vd.min && (
-          <div><dt>Hold {compact(rewards.vd.min)} $VD</dt><dd>for 10% more data</dd></div>
+          <div><dt>Hold {compact(rewards.vd.min)} $VD</dt><dd>for 10% off</dd></div>
         )}
         <div className="sum-total"><dt>You pay</dt><dd>
           {!viaStock ? `${Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG`
@@ -1358,8 +1358,8 @@ export function Dashboard() {
           <h2 className="panel-h">{rewards.tier > 0 ? "You're a $VD holder" : "Hold $VD, pay less"}</h2>
           <p className="muted">
             {rewards.tier > 0
-              ? `Every top-up gives you 10% more data, and you earn VDX ${rewards.multiplier}x faster.`
-              : `Hold ${compact(rewards.vd.min)} $VD in this wallet and every top-up gives you 10% more data, plus 1.25x VDX.${rewards.vd.high ? ` Hold ${compact(rewards.vd.high)} for 1.5x.` : ""}`}
+              ? `Every top-up is 10% off, and you earn VDX ${rewards.multiplier}x faster.`
+              : `Hold ${compact(rewards.vd.min)} $VD in this wallet and every top-up is 10% off, plus 1.25x VDX.${rewards.vd.high ? ` Hold ${compact(rewards.vd.high)} for 1.5x.` : ""}`}
           </p>
           {rewards.tier === 0 && vdToken.pons && <a className="btn btn-primary" href={vdToken.pons} target="_blank" rel="noopener">Buy $VD on Pons</a>}
         </section>

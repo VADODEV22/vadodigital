@@ -26,7 +26,7 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
 - **Most generous board.** `vado.digital/top` ranks everyone by data sent to other people.
 - **$VD on the landing page.** A purple strip under the hero with the coin, the contract, a copy button and a Buy on Pons link. The address and Pons link live in `lib/vdtoken.json`.
-- **$VD holder price.** Wallets holding enough $VD pay 10% less for data and earn VDX faster. Off until the token address is set.
+- **$VD holder price.** Wallets holding enough $VD get 10% off data and earn VDX faster. Off until the token address is set.
 - **Trip planner and price map.** See what data costs in each country before you go.
 - **Eight languages** on the landing and gift pages, with dark mode in the app.
 
@@ -94,8 +94,8 @@ the IP, stamps earn nothing.
 ### $VD holder price
 
 The token address and holder lines live in `lib/vdtoken.json` (now 1,000,000 $VD for the holder price, 10,000,000 for 1.5x VDX); `VD_TOKEN`, `VD_HOLD_MIN` and `VD_HOLD_HIGH` override them. A wallet holding at least that many
-whole tokens gets Vado's fee cut from 15% to 5% on its top-ups (10% more data
-for the same money) and 1.25x VDX. `VD_HOLD_HIGH` adds a 1.5x tier. Balances
+whole tokens gets Vado's fee cut from 15% to 5% on its top-ups (about 10% off
+the price of data) and 1.25x VDX. `VD_HOLD_HIGH` adds a 1.5x tier. Balances
 are read on chain and cached for five minutes. Until those are set, nothing
 changes.
 
