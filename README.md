@@ -25,7 +25,7 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **Low balance alerts.** Turn on phone notifications in My eSIM and get one when your balance drops under $1. On iPhone, add Vado to the Home Screen first.
 - **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
 - **Most generous board.** `vado.digital/top` ranks everyone by data sent to other people.
-- **$VD on the landing page.** A purple strip under the hero with the coin, the contract, a copy button and a Buy on Pons link. Hidden until `lib/vdtoken.json` has the address.
+- **$VD on the landing page.** A purple strip under the hero with the coin, the contract, a copy button and a Buy on Pons link. The address and Pons link live in `lib/vdtoken.json`.
 - **$VD holder price.** Wallets holding enough $VD pay 10% less for data and earn VDX faster. Off until the token address is set.
 - **Trip planner and price map.** See what data costs in each country before you go.
 - **Eight languages** on the landing and gift pages, with dark mode in the app.
@@ -93,7 +93,7 @@ the IP, stamps earn nothing.
 
 ### $VD holder price
 
-With `VD_TOKEN` and `VD_HOLD_MIN` set, a wallet holding at least that many
+With `VD_HOLD_MIN` set (the token address comes from `lib/vdtoken.json`, or `VD_TOKEN` to override it), a wallet holding at least that many
 whole tokens gets Vado's fee cut from 15% to 5% on its top-ups (10% more data
 for the same money) and 1.25x VDX. `VD_HOLD_HIGH` adds a 1.5x tier. Balances
 are read on chain and cached for five minutes. Until those are set, nothing
@@ -154,6 +154,7 @@ Robinhood Chain mainnet, chain ID 4663.
 | VadoZap | `0x5F97152E26551d472faF5EE7F197ca949F8FB417` |
 | USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
 | VadoBatch | Not deployed yet. See "Bulk send" above |
+| $VD token | `0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89` |
 
 ## Run it locally
 

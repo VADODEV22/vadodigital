@@ -9,6 +9,7 @@
 import { isAddress } from "viem";
 import { DEFAULT_FEE_BPS } from "./pricing.ts";
 import type { Store } from "./store.ts";
+import launched from "./vdtoken.json" with { type: "json" };
 
 /** Holders pay 10% less: Vado keeps 5% instead of 15%. */
 export const HOLDER_FEE_BPS = 500;
@@ -18,7 +19,8 @@ type Env = Record<string, string | undefined>;
 export interface VdConfig { token: `0x${string}`; min: number; high: number }
 
 export function vdConfig(env: Env = process.env): VdConfig | null {
-  const token = env.VD_TOKEN?.trim();
+  // the env can override it; otherwise the launched token
+  const token = env.VD_TOKEN?.trim() || (env === process.env ? (launched as { address: string | null }).address ?? undefined : undefined);
   const min = Number(env.VD_HOLD_MIN ?? "0");
   const high = Number(env.VD_HOLD_HIGH ?? "0");
   if (!token || !isAddress(token) || !(min > 0)) return null;
