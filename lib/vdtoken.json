@@ -1,1 +1,6 @@
-{ "address": "0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89", "pons": "https://ponsfamily.com/launchpad/0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89" }
+{
+  "address": "0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89",
+  "pons": "https://ponsfamily.com/launchpad/0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89",
+  "holdMin": 1000000,
+  "holdHigh": 10000000
+}

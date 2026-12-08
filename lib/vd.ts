@@ -21,8 +21,9 @@ export interface VdConfig { token: `0x${string}`; min: number; high: number }
 export function vdConfig(env: Env = process.env): VdConfig | null {
   // the env can override it; otherwise the launched token
   const token = env.VD_TOKEN?.trim() || (env === process.env ? (launched as { address: string | null }).address ?? undefined : undefined);
-  const min = Number(env.VD_HOLD_MIN ?? "0");
-  const high = Number(env.VD_HOLD_HIGH ?? "0");
+  const fromFile = env === process.env ? (launched as { holdMin?: number; holdHigh?: number }) : {};
+  const min = Number(env.VD_HOLD_MIN ?? fromFile.holdMin ?? "0");
+  const high = Number(env.VD_HOLD_HIGH ?? fromFile.holdHigh ?? "0");
   if (!token || !isAddress(token) || !(min > 0)) return null;
   return { token: token as `0x${string}`, min, high: high > min ? high : 0 };
 }

@@ -93,7 +93,7 @@ the IP, stamps earn nothing.
 
 ### $VD holder price
 
-With `VD_HOLD_MIN` set (the token address comes from `lib/vdtoken.json`, or `VD_TOKEN` to override it), a wallet holding at least that many
+The token address and holder lines live in `lib/vdtoken.json` (now 1,000,000 $VD for the holder price, 10,000,000 for 1.5x VDX); `VD_TOKEN`, `VD_HOLD_MIN` and `VD_HOLD_HIGH` override them. A wallet holding at least that many
 whole tokens gets Vado's fee cut from 15% to 5% on its top-ups (10% more data
 for the same money) and 1.25x VDX. `VD_HOLD_HIGH` adds a 1.5x tier. Balances
 are read on chain and cached for five minutes. Until those are set, nothing

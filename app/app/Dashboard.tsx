@@ -6,6 +6,7 @@ import {
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
 import { erc20Abi, vadoBatchAbi, vadoPayAbi } from "../../lib/abi.ts";
+import vdToken from "../../lib/vdtoken.json" with { type: "json" };
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import { dataText, priceBand } from "../../lib/pricing.ts";
 import type { PublicQuote } from "../../lib/quote.ts";
@@ -48,6 +49,8 @@ interface Account {
   passport?: { c: string; at: string }[];
   stamped?: string | null;
 }
+const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(n));
+
 type View = "overview" | "load" | "send" | "esim" | "activity" | "rewards" | "help";
 interface Rewards {
   code: string; link: string; vdx: number; referrals: number; maxReferrals: number; gaveUsd: number;
@@ -1164,6 +1167,9 @@ export function Dashboard() {
         <div><dt>Data balance</dt><dd>{usd(payDollars)}</dd></div>
         {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
         {rewards && rewards.tier > 0 && <div><dt>VD holder price</dt><dd>10% more data</dd></div>}
+        {rewards?.vd.live && rewards.tier === 0 && rewards.vd.min && (
+          <div><dt>Hold {compact(rewards.vd.min)} $VD</dt><dd>for 10% more data</dd></div>
+        )}
         <div className="sum-total"><dt>You pay</dt><dd>
           {!viaStock ? `${Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG`
             : stock && stockQuote ? `about ${tokenText(stockQuote.amountIn, stock.decimals)} ${stock.symbol}`
@@ -1347,6 +1353,17 @@ export function Dashboard() {
           <li><strong>50 VDX</strong> for the friend, on that same top-up</li>
         </ul>
       </section>
+      {rewards.vd.live && rewards.vd.min && (
+        <section className="panel">
+          <h2 className="panel-h">{rewards.tier > 0 ? "You're a $VD holder" : "Hold $VD, pay less"}</h2>
+          <p className="muted">
+            {rewards.tier > 0
+              ? `Every top-up gives you 10% more data, and you earn VDX ${rewards.multiplier}x faster.`
+              : `Hold ${compact(rewards.vd.min)} $VD in this wallet and every top-up gives you 10% more data, plus 1.25x VDX.${rewards.vd.high ? ` Hold ${compact(rewards.vd.high)} for 1.5x.` : ""}`}
+          </p>
+          {rewards.tier === 0 && vdToken.pons && <a className="btn btn-primary" href={vdToken.pons} target="_blank" rel="noopener">Buy $VD on Pons</a>}
+        </section>
+      )}
       <section className="panel">
         <h2 className="panel-h">Invite friends</h2>
         <div className="row">
