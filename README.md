@@ -25,7 +25,7 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **Low balance alerts.** Turn on phone notifications in My eSIM and get one when your balance drops under $1. On iPhone, add Vado to the Home Screen first.
 - **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
 - **Most generous board.** `vado.digital/top` ranks everyone by data sent to other people.
-- **$VD on the landing page.** A strip under the hero with the contract, a copy button and a Buy on Pons link. Hidden until `lib/vdtoken.json` has the address.
+- **$VD on the landing page.** A purple strip under the hero with the coin, the contract, a copy button, a Buy on Pons link and the three things $VD does. Hidden until `lib/vdtoken.json` has the address.
 - **$VD holder price.** Wallets holding enough $VD pay 10% less for data and earn VDX faster. Off until the token address is set.
 - **Trip planner and price map.** See what data costs in each country before you go.
 - **Eight languages** on the landing and gift pages, with dark mode in the app.
