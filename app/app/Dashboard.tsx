@@ -1164,7 +1164,7 @@ export function Dashboard() {
       )}
 
       <dl className="sum">
-        <div><dt>Data balance</dt><dd>{usd(payDollars)}</dd></div>
+        <div><dt>Data balance</dt><dd>{usd(payDollars * (rewards && rewards.tier > 0 ? 95 / 85 : 1))}</dd></div>
         {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
         {rewards && rewards.tier > 0 && <div><dt>VD holder discount</dt><dd>10% off</dd></div>}
         {rewards?.vd.live && rewards.tier === 0 && rewards.vd.min && (
