@@ -42,7 +42,7 @@ export default async function Home() {
       </header>
 
       {vd.address && (
-        <TokenBand address={vd.address} pons={vd.pons} t={{ live: t.vdLive, sub: t.vdSub, buy: t.vdBuy, copy: t.vdCopy, copied: t.vdCopied, only: t.vdOnly, f1: t.vdF1, f2: t.vdF2, f3: t.vdF3 }} />
+        <TokenBand address={vd.address} pons={vd.pons} t={{ live: t.vdLive, sub: t.vdSub, buy: t.vdBuy, copy: t.vdCopy, copied: t.vdCopied, only: t.vdOnly }} />
       )}
 
       <main>

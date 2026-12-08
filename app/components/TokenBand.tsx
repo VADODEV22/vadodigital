@@ -4,7 +4,7 @@ import { useState } from "react";
 interface Props {
   address: string;
   pons: string | null;
-  t: { live: string; sub: string; buy: string; copy: string; copied: string; only: string; f1: string; f2: string; f3: string };
+  t: { live: string; sub: string; buy: string; copy: string; copied: string; only: string};
 }
 
 const MARK = "M 35,12 L 62,12 L 88,38 L 88,65 A 23 23 0 0 1 65,88 L 35,88 A 23 23 0 0 1 12,65 L 12,35 A 23 23 0 0 1 35,12 Z";
@@ -40,11 +40,6 @@ export function TokenBand({ address, pons, t }: Props) {
             {pons && <a className="btn vdband-buy" href={pons} target="_blank" rel="noopener">{t.buy}</a>}
             <span className="vdband-only">{t.only}</span>
           </div>
-          <ul className="vdfacts">
-            <li>{t.f1}</li>
-            <li>{t.f2}</li>
-            <li>{t.f3}</li>
-          </ul>
         </div>
         <div className="vdcoin-wrap" aria-hidden="true">
           <span className="vdring r1"><i /></span>
