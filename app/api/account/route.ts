@@ -1,4 +1,6 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { isCountryCode } from "../../../lib/countries.ts";
+import { visit, type Passport } from "../../../lib/passport.ts";
 import { NextResponse } from "next/server";
 import { checkCap, type CapState } from "../../../lib/cap.ts";
 import { getActivity, getSim, keys } from "../../../lib/fulfil.ts";
@@ -35,6 +37,8 @@ export async function GET() {
   let balanceUsd: number | null = null;
   let usedUsd: number | null = null;
   let cap: CapState | null = null;
+  let passport: Passport | null = null;
+  let stamped: string | null = null;
   const usageKey = `usage:${wallet}`;
   let points = JSON.parse((await d.store.get(usageKey)) ?? "[]") as UsagePoint[];
   try {
@@ -52,6 +56,10 @@ export async function GET() {
     balanceUsd = shown(live.balanceUsd);
     usedUsd = live.chargedUsd === null ? null : shown(live.chargedUsd);
     if (live.chargedUsd !== null) {
+      // a passport stamp for where they're opening the app from, if the eSIM has been used here
+      const geo = ((await headers()).get("x-vercel-ip-country") ?? "").toUpperCase();
+      const v = await visit(d.store, wallet, isCountryCode(geo) ? geo : null, live.chargedUsd).catch(() => null);
+      if (v) { passport = v.passport; stamped = v.fresh; }
       points = recordUsage(points, new Date().toISOString().slice(0, 10), live.chargedUsd);
       await d.store.set(usageKey, JSON.stringify(points)).catch(() => {});
     }
@@ -67,6 +75,8 @@ export async function GET() {
     activity,
     usage: dailyUse(points).map((p) => ({ d: p.d, usd: shown(p.usd) })),
     cap,
+    passport: passport?.stamps ?? [],
+    stamped,
     // why the last auto top-up did or didn't go through
     auto: await lastCheck(d.store, wallet).catch(() => null),
   });

@@ -15,12 +15,17 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **Pay with USDG or a stock token.** Stock payments are swapped to USDG in the same transaction, and any unused stock is refunded.
 - **Send data to anyone.** To a wallet address, or to an X handle. The person signs in with X and needs no wallet or crypto.
 - **Send to many people at once.** Type several @handles and one payment covers everyone, each with their own eSIM and gift page.
-- **A page for every X handle.** `vado.digital/to/name` shows what is waiting for that handle, with its own share picture.
+- **A page for every X handle.** `vado.digital/to/name` shows what is waiting for that handle, with its own share picture and a "Buy them a gigabyte" button, so anyone can use it as a tip jar.
 - **Link a wallet later.** Someone who claimed with X can move their eSIM to their own wallet and top it up themselves.
 - **Auto top-up.** Set an amount and a 30-day limit. The balance refills when it runs low. The limit is enforced on-chain.
 - **Daily spend cap.** Pick the most you want to spend in a day. Data pauses when you reach it and comes back the next day.
 - **Expensive country warning.** A clear heads-up, in the app and the rates checker, where data costs $10 per GB or more.
 - **Gift notes.** Add a short message to data sent to an X handle. It shows when the gift is opened.
+- **VDX points and invites.** Earn 10 VDX per $1 loaded or sent. Invite friends with your own link: you get 250 VDX and they get 50 when they make their first paid top-up, up to 50 friends. VDX is points inside the app, not a token.
+- **Low balance alerts.** Turn on phone notifications in My eSIM and get one when your balance drops under $1. On iPhone, add Vado to the Home Screen first.
+- **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
+- **Most generous board.** `vado.digital/top` ranks everyone by data sent to other people.
+- **$VD holder price.** Wallets holding enough $VD pay 10% less for data and earn VDX faster. Off until the token address is set.
 - **Trip planner and price map.** See what data costs in each country before you go.
 - **Eight languages** on the landing and gift pages, with dark mode in the app.
 
@@ -55,6 +60,43 @@ deployed, the app falls back to one payment per person, up to 10 people.
 
 To deploy it: Actions tab, then "Deploy bulk send", then Run workflow, and type
 MAINNET. It uses the same `DEPLOYER_PRIVATE_KEY` secret as the main deploy.
+
+### VDX, invites and the board
+
+Points are added after a payment is delivered, once per payment, and never
+block the data itself. The spender earns on what they paid: the wallet itself
+for its own top-up, the sender for a gift. An invite link is
+`vado.digital/?r=<code>`; the code is remembered in the browser until the
+visitor signs in, and it only sticks to a wallet that has never paid. The
+referral reward is paid on that wallet's first paid top-up, once.
+
+Gifts to other people add to the giver's total on the board. A giver who has
+claimed an X handle shows by that handle; everyone else shows as a short wallet.
+
+### Low balance alerts
+
+Web Push, with no settings to add: the signing keys are made the first time
+they're needed and kept in the database. The scheduled check (every 10
+minutes) looks at each wallet that has alerts on and sends one notification
+per dip under $1. It can send again only after the balance has been back
+above $1. Wallets with auto top-up on are refilled instead of alerted.
+Devices that unsubscribe are dropped. The service worker is `public/sw.js`,
+and `app/manifest.ts` lets the app be added to the home screen.
+
+### Data passport
+
+The supplier doesn't report where data was used, so a stamp needs two things
+at once: the app is opened from that country (from Vercel's IP country), and
+the eSIM has used data since the last look. Because the location comes from
+the IP, stamps earn nothing.
+
+### $VD holder price
+
+With `VD_TOKEN` and `VD_HOLD_MIN` set, a wallet holding at least that many
+whole tokens gets Vado's fee cut from 15% to 5% on its top-ups (10% more data
+for the same money) and 1.25x VDX. `VD_HOLD_HIGH` adds a 1.5x tier. Balances
+are read on chain and cached for five minutes. Until those are set, nothing
+changes.
 
 ### Auto top-up
 
@@ -91,6 +133,11 @@ the cent.
 | `lib/zap.ts` | Quotes and orders for paying with a stock |
 | `lib/pricing.ts` | Fee, displayed rates and the low-balance rule |
 | `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
+| `lib/rewards.ts` | VDX points, invites and the givers' board |
+| `lib/vd.ts` | $VD holder tiers and the holder price |
+| `lib/alerts.ts`, `lib/push.ts` | Low balance alerts and phone notifications |
+| `lib/passport.ts` | Data passport stamps |
+| `app/top` | The most generous board |
 | `lib/i18n.ts` | Site languages |
 
 The running app stores its data in Upstash Redis. `db/schema.sql` is an earlier
@@ -138,6 +185,8 @@ Set these in Vercel, never in the repo. `.env.example` lists them all.
 | `PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Optional. Turns on sending to an X handle |
 | `OPERATOR_PRIVATE_KEY` | Optional. The auto top-up operator wallet. Keep a little ETH in it for fees |
 | `CRON_SECRET` | Optional. Protects the auto top-up check. Use the same value as a GitHub Actions secret |
+| `VD_TOKEN` | Optional. The $VD token address. Turns on the holder price and VDX multiplier |
+| `VD_HOLD_MIN`, `VD_HOLD_HIGH` | Whole $VD needed for the holder tier, and for the higher 1.5x tier |
 
 Features whose settings are missing stay hidden, so the site works with only
 the supplier key and the database.
@@ -166,7 +215,7 @@ addresses to `contracts/deployments/4663.json`.
 ## Status
 
 Working on mainnet: buying an eSIM, topping up, paying with a stock, sending to
-a wallet, sending to an X handle and claiming it.
+a wallet, sending to an X handle and claiming it, bulk send, VDX points and invites, the givers' board, low balance alerts and the data passport.
 
 Still to come: the app in more languages, sending by link, and automatic
 refunds for gifts nobody claims.

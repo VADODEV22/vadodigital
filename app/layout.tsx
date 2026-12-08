@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { RefCatch } from "./components/RefCatch.tsx";
 
 const outfit = localFont({
   src: "./fonts/Outfit.ttf",
@@ -28,7 +29,7 @@ export const viewport: Viewport = { themeColor: "#1F1E1C" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={outfit.variable}>
-      <body>{children}</body>
+      <body>{children}<RefCatch /></body>
     </html>
   );
 }

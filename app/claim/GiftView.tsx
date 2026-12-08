@@ -144,7 +144,7 @@ export function GiftView(p: {
         <h1 className="gift-h">{fill(t.zeroH, { h: p.handle })}</h1>
         <Holder amount="0 GB" word="" out={false} />
         <p className="gift-p">{t.zeroP}</p>
-        <Link className="btn btn-primary btn-wide" href="/app">{fill(t.sendThem, { h: p.handle })}</Link>
+        <Link className="btn btn-primary btn-wide" href={`/app?send=@${p.handle}`}>{fill(t.buyGb, { h: p.handle })}</Link>
         <button className="btn btn-outline btn-wide" onClick={signIn} disabled={!signIn}>{busy ? t.checking : fill(t.itsMe, { h: p.handle })}</button>
       </section>
     );
@@ -159,6 +159,7 @@ export function GiftView(p: {
       <Holder amount={known ? usd(known) : "?"} word={known ? t.onCard : ""} out={false} onTap={signIn} />
       <p className="gift-p">{known ? fill(t.waiting, { usd: usd(known) }) : t.genericP}</p>
       <button className="btn btn-primary btn-wide" onClick={signIn} disabled={!signIn}>{busy ? t.checking : known ? t.pop : t.signIn}</button>
+      {p.handle && <Link className="btn btn-outline btn-wide" href={`/app?send=@${p.handle}`}>{fill(t.buyGb, { h: p.handle })}</Link>}
     </section>
   );
 }

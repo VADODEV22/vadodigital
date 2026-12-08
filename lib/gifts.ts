@@ -174,6 +174,7 @@ export async function claimGifts(
   const out = await withLock(store, who.handle, async () => {
     // tie the handle to this X account, and remember where its gifts go
     await store.set(keys.owner(who.handle), JSON.stringify({ subject: who.subject, wallet } satisfies Owner));
+    await store.set(`xname:${wallet.toLowerCase()}`, who.handle).catch(() => {});
 
     const list = await pendingFor(store, who.handle);
     const left: HeldGift[] = [];
@@ -250,6 +251,7 @@ export async function linkWallet(
     if (usage && sim) await store.set(`usage:${to}`, usage);
 
     await store.set(keys.owner(who.handle), JSON.stringify({ subject: owner.subject, wallet: to } satisfies Owner));
+    await store.set(`xname:${to.toLowerCase()}`, who.handle).catch(() => {});
     return { state: "ok", wallet: to };
   });
   return out === "busy" ? { state: "busy" } : out;

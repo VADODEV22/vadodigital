@@ -45,8 +45,14 @@ interface Account {
   usage?: { d: string; usd: number }[];
   auto?: { outcome: string; at: string } | null;
   cap?: { usd: number; spentUsd: number; paused: boolean } | null;
+  passport?: { c: string; at: string }[];
+  stamped?: string | null;
 }
-type View = "overview" | "load" | "send" | "esim" | "activity" | "help";
+type View = "overview" | "load" | "send" | "esim" | "activity" | "rewards" | "help";
+interface Rewards {
+  code: string; link: string; vdx: number; referrals: number; maxReferrals: number; gaveUsd: number;
+  tier: number; multiplier: number; vd: { live: boolean; min?: number; high?: number };
+}
 type Sheet = "load" | "send" | "esim";
 const isSheet = (v: View): v is Sheet => v === "load" || v === "send" || v === "esim";
 type Step = "idle" | "approve" | "pay" | "deliver" | "done";
@@ -98,6 +104,17 @@ export function Dashboard() {
   const [fees, setFees] = useState<{ sim: bigint; min: bigint } | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [rewards, setRewards] = useState<Rewards | null>(null);
+  const [alertsOn, setAlertsOn] = useState<boolean | null>(null);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertNote, setAlertNote] = useState<string | null>(null);
+  // iPhone Safari outside the home screen can't take notifications yet
+  const [iosBrowser, setIosBrowser] = useState(false);
+  useEffect(() => {
+    const nav = navigator as Navigator & { standalone?: boolean };
+    setIosBrowser(/iPhone|iPad|iPod/.test(navigator.userAgent) && !nav.standalone);
+  }, []);
+  const [copied, setCopied] = useState(false);
   const [amount, setAmount] = useState("10");
   const [toRaw, setTo] = useState("");
   const to = toRaw.trim();
@@ -152,6 +169,82 @@ export function Dashboard() {
   const [stockAddr, setStockAddr] = useState<string>("");
   const [stockQuote, setStockQuote] = useState<StockQuote | null>(null);
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ok" | "none">("idle");
+
+  // low balance alerts: is this device subscribed?
+  useEffect(() => {
+    if (!signedIn || !("serviceWorker" in navigator) || !("PushManager" in window)) { setAlertsOn(null); return; }
+    (async () => {
+      const reg = await navigator.serviceWorker.getRegistration("/sw.js").catch(() => undefined);
+      const sub = await reg?.pushManager.getSubscription().catch(() => null);
+      const r = await fetch("/api/alerts").then((x) => (x.ok ? x.json() : null)).catch(() => null) as { devices?: string[] } | null;
+      setAlertsOn(Boolean(sub && r?.devices?.includes(sub.endpoint)));
+    })();
+  }, [signedIn]);
+
+  async function toggleAlerts() {
+    setAlertNote(null);
+    setAlertBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      if (alertsOn) {
+        const sub = await reg.pushManager.getSubscription();
+        await fetch("/api/alerts", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub?.endpoint }) });
+        await sub?.unsubscribe().catch(() => {});
+        setAlertsOn(false);
+        return;
+      }
+      if ((await Notification.requestPermission()) !== "granted") {
+        setAlertNote("Notifications are blocked for this site. Allow them in your browser settings, then try again.");
+        return;
+      }
+      const { publicKey } = (await fetch("/api/alerts").then((x) => x.json())) as { publicKey: string };
+      const raw = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((publicKey.length + 3) % 4));
+      const key = Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const res = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sub: sub.toJSON() }) });
+      if (!res.ok) throw new Error("save failed");
+      setAlertsOn(true);
+      setAlertNote("Alerts are on for this device. We'll tell you when your balance drops under $1.");
+    } catch {
+      setAlertNote("Couldn't turn on alerts on this device. Try again in a moment.");
+    } finally {
+      setAlertBusy(false);
+    }
+  }
+
+  // a new passport stamp from this visit
+  useEffect(() => {
+    if (account?.stamped) setNote(`New passport stamp: ${countryName(account.stamped)}. See it in Rewards.`);
+  }, [account?.stamped]);
+
+  // vado.digital/app?send=@name opens Send with their handle filled in
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const to = q.get("send");
+    if (to && /^@?[A-Za-z0-9_]{1,15}$/.test(to)) {
+      setTo(to.startsWith("@") ? to : `@${to}`);
+      setMode("send");
+      setSheet("send");
+    }
+  }, []);
+
+  // signed in: pass on who invited this wallet (saved from an invite link), then load points
+  useEffect(() => {
+    if (!signedIn) { setRewards(null); return; }
+    let live = true;
+    (async () => {
+      let ref: string | null = null;
+      try { ref = localStorage.getItem("vado-ref"); } catch { /* storage blocked */ }
+      if (ref) {
+        const r = await fetch("/api/referral", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ref }) }).catch(() => null);
+        if (r && r.status !== 401 && r.status !== 503) { try { localStorage.removeItem("vado-ref"); } catch { /* fine */ } }
+      }
+      const res = await fetch("/api/rewards").catch(() => null);
+      if (live && res?.ok) setRewards((await res.json()) as Rewards);
+    })();
+    return () => { live = false; };
+  }, [signedIn, account?.activity?.length]);
 
   useEffect(() => {
     setHasWallet(provider() !== null);
@@ -705,6 +798,7 @@ export function Dashboard() {
     { id: "send", label: "Send data", icon: "M21 3L10 14m11-11l-7 18-4-7-7-4z" },
     { id: "esim", label: "My eSIM", icon: "M8 3h6l5 5v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm1 9h6v5H9z" },
     { id: "activity", label: "Activity", icon: "M4 6h16M4 12h16M4 18h10" },
+    { id: "rewards", label: "Rewards", icon: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
   ];
   const Icon = ({ d }: { d: string }) => (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1069,6 +1163,7 @@ export function Dashboard() {
       <dl className="sum">
         <div><dt>Data balance</dt><dd>{usd(payDollars)}</dd></div>
         {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
+        {rewards && rewards.tier > 0 && <div><dt>VD holder price</dt><dd>10% more data</dd></div>}
         <div className="sum-total"><dt>You pay</dt><dd>
           {!viaStock ? `${Number(formatUnits(totalUnits, 6)).toFixed(2)} USDG`
             : stock && stockQuote ? `about ${tokenText(stockQuote.amountIn, stock.decimals)} ${stock.symbol}`
@@ -1153,6 +1248,23 @@ export function Dashboard() {
         {account?.cap?.paused && <button className="btn btn-ghost btn-wide" onClick={() => changeCap({ resume: true })} disabled={capBusy}>{capBusy ? "Working…" : "Carry on today"}</button>}
         {capNote && <p className="hint" role="status">{capNote}</p>}
       </div>
+      <div className="capbox">
+        <div className="paywith">
+          <h2 className="panel-title">Low balance alerts</h2>
+          <span className={`state${alertsOn ? " is-on" : ""}`}>{alertsOn ? "On" : "Off"}</span>
+        </div>
+        {alertsOn === null && iosBrowser ? (
+          <p className="muted">On iPhone, add Vado to your Home Screen first: tap Share, then Add to Home Screen. Open Vado from there and turn alerts on.</p>
+        ) : alertsOn === null ? (
+          <p className="muted">This browser can't show notifications. Try Chrome or Safari, or add Vado to your Home Screen.</p>
+        ) : (
+          <>
+            <p className="muted">{alertsOn ? "We'll send a notification to this device when your balance drops under $1." : "Get a notification on this device when your balance drops under $1, before your data stops."}</p>
+            <button className="btn btn-ghost btn-wide" onClick={toggleAlerts} disabled={alertBusy}>{alertBusy ? "Working…" : alertsOn ? "Turn off alerts" : "Turn on alerts"}</button>
+          </>
+        )}
+        {alertNote && <p className="hint" role="status">{alertNote}</p>}
+      </div>
       <dl className="kv">
         <div><dt>Status</dt><dd>{account?.cap?.paused ? "Paused by your cap" : "Active"}</dd></div>
         <div><dt>eSIM number</dt><dd>ending {account?.sim?.last4 ?? "…"}</dd></div>
@@ -1199,6 +1311,60 @@ export function Dashboard() {
     </section>
   );
 
+  const stamps = account?.passport ?? [];
+  const passportView = (
+    <section className="panel">
+      <h2 className="panel-h">Data passport</h2>
+      <p className="muted">{stamps.length === 0 ? "Use your Vado data in a country and open the app there to collect its stamp." : `${stamps.length} ${stamps.length === 1 ? "country" : "countries"} so far. Open the app wherever you land to collect the next one.`}</p>
+      {stamps.length > 0 && (
+        <ul className="stamps">
+          {stamps.map((st, i) => (
+            <li key={st.c} className="stamp" style={{ transform: `rotate(${((i * 37) % 17) - 8}deg)` }}>
+              <span className="stamp-code">{st.c}</span>
+              <span className="stamp-name">{countryName(st.c)}</span>
+              <span className="stamp-date">{new Date(st.at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+  const shareText = encodeURIComponent("I use Vado: one eSIM that works in 210+ countries, paid from your wallet. Get yours here");
+  const rewardsView = !rewards ? <section className="panel"><p className="muted">Loading your points…</p></section> : (
+    <>
+      <section className="panel vdx">
+        <div className="vdx-top">
+          <div>
+            <span className="vdx-num">{rewards.vdx.toLocaleString()}</span>
+            <span className="vdx-unit">VDX</span>
+          </div>
+          {rewards.multiplier > 1 && <span className="vdx-boost">{rewards.multiplier}x as a VD holder</span>}
+        </div>
+        <p className="muted">Points you earn on Vado. When claims open, VDX turns into $VD from a pool we buy on the open market. VDX isn't a token and can't be bought anywhere.</p>
+        <ul className="vdx-ways">
+          <li><strong>10 VDX</strong> for every $1 you load or send</li>
+          <li><strong>250 VDX</strong> when a friend you invite makes their first top-up</li>
+          <li><strong>50 VDX</strong> for the friend, on that same top-up</li>
+        </ul>
+      </section>
+      <section className="panel">
+        <h2 className="panel-h">Invite friends</h2>
+        <div className="row">
+          <input readOnly value={rewards.link} onFocus={(e) => e.currentTarget.select()} aria-label="Your invite link" />
+          <button className="btn btn-ghost" onClick={() => { navigator.clipboard?.writeText(rewards.link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => {}); }}>{copied ? "Copied" : "Copy"}</button>
+        </div>
+        <a className="btn btn-primary" href={`https://x.com/intent/post?text=${shareText}&url=${encodeURIComponent(rewards.link)}`} target="_blank" rel="noopener">Share on X</a>
+        <p className="muted">{rewards.referrals} of {rewards.maxReferrals} friends joined so far.</p>
+      </section>
+      {passportView}
+      <section className="panel">
+        <h2 className="panel-h">Most generous</h2>
+        <p className="muted">{rewards.gaveUsd > 0 ? `You've sent ${usd(rewards.gaveUsd)} of data to other people.` : "Send data to anyone, by wallet or X handle, and you'll show up on the board."}</p>
+        <a className="btn btn-ghost" href="/top">See the board</a>
+      </section>
+    </>
+  );
+
   const help = (
     <section className="panel faq">
       <details open>
@@ -1227,9 +1393,9 @@ export function Dashboard() {
 
   const TITLES: Record<View, string> = {
     overview: "", load: hasSim ? "Top up" : "Get your eSIM", send: "Send data",
-    esim: "My eSIM", activity: "Activity", help: "Help",
+    esim: "My eSIM", activity: "Activity", rewards: "Rewards", help: "Help",
   };
-  const needsAccount = view === "activity";
+  const needsAccount = view === "activity" || view === "rewards";
   const themeIcon = dark
     ? "M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
     : "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
@@ -1252,6 +1418,7 @@ export function Dashboard() {
             {needsAccount && stage !== "in" ? start : (
               <>
                 {view === "activity" && activity}
+                {view === "rewards" && rewardsView}
                 {view === "help" && help}
               </>
             )}
