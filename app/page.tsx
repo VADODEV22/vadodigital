@@ -3,6 +3,8 @@ import { HeroMap } from "./components/HeroMap.tsx";
 import { Nav } from "./components/Nav.tsx";
 import { RatesChecker } from "./components/RatesChecker.tsx";
 import { SimMark } from "./components/SimMark.tsx";
+import { TokenBand } from "./components/TokenBand.tsx";
+import vd from "../lib/vdtoken.json" with { type: "json" };
 import { coverageClaim } from "../lib/allrates.ts";
 import { isCountryCode } from "../lib/countries.ts";
 import { LANG_COOKIE, dict, fill, pickLang } from "../lib/i18n.ts";
@@ -38,6 +40,10 @@ export default async function Home() {
           <HeroMap guess={guess} lang={lang} t={{ mapTap: t.mapTap, mapNone: t.mapNone, mapPrice: t.mapPrice, keyCheap: t.keyCheap, keyMid: t.keyMid, keyDear: t.keyDear, keyNone: t.keyNone, perGb: t.perGb }} />
         </div>
       </header>
+
+      {vd.address && (
+        <TokenBand address={vd.address} pons={vd.pons} t={{ live: t.vdLive, sub: t.vdSub, buy: t.vdBuy, copy: t.vdCopy, copied: t.vdCopied, only: t.vdOnly }} />
+      )}
 
       <main>
         <section className="band">
