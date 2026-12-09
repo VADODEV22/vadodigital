@@ -76,8 +76,8 @@ for every saver with an eSIM once their interest covers the minimum top-up.
 Merkl rewards on top of the vault rate aren't collected, so the rate is the
 vault's base rate.
 
-To deploy it: Actions tab, then "Deploy savings", then Run workflow, and type
-MAINNET. Until then the Savings screen says it's coming.
+Live on Robinhood Chain at `0xC460A7ebD5Cb3Bc3bc3491e6d270EeFdFcBC1C6E`,
+lending through the Steakhouse USDG vault `0xBeEff033F34C046626B8D0A041844C5d1A5409dd`.
 
 ### Send by link and timed gifts
 
