@@ -5,7 +5,7 @@ import {
   createPublicClient, createWalletClient, custom, defineChain, formatUnits, isAddress, parseUnits,
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
-import { erc20Abi, vadoBatchAbi, vadoPayAbi } from "../../lib/abi.ts";
+import { erc20Abi, vadoBatchAbi, vadoPayAbi, vadoSavingsAbi } from "../../lib/abi.ts";
 import vdToken from "../../lib/vdtoken.json" with { type: "json" };
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import { dataText, priceBand } from "../../lib/pricing.ts";
@@ -51,7 +51,10 @@ interface Account {
 }
 const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(n));
 
-type View = "overview" | "load" | "send" | "esim" | "activity" | "rewards" | "help";
+type View = "overview" | "load" | "send" | "esim" | "activity" | "rewards" | "savings" | "help";
+interface Savings {
+  live: boolean; estApy: number; contract?: string; balance?: number; principal?: number; earned?: number; keep?: boolean; lastHarvest?: string | null;
+}
 interface Rewards {
   code: string; link: string; vdx: number; referrals: number; maxReferrals: number; gaveUsd: number;
   tier: number; multiplier: number; vd: { live: boolean; min?: number; high?: number };
@@ -108,6 +111,14 @@ export function Dashboard() {
   const [account, setAccount] = useState<Account | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [rewards, setRewards] = useState<Rewards | null>(null);
+  const [savings, setSavings] = useState<Savings | null>(null);
+  const [saveAmt, setSaveAmt] = useState("100");
+  const [saveBusy, setSaveBusy] = useState<string | null>(null);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const loadSavings = useCallback(async () => {
+    const r = await fetch("/api/savings", { cache: "no-store" }).catch(() => null);
+    if (r?.ok) setSavings((await r.json()) as Savings);
+  }, []);
   const [alertsOn, setAlertsOn] = useState<boolean | null>(null);
   const [alertBusy, setAlertBusy] = useState(false);
   const [alertNote, setAlertNote] = useState<string | null>(null);
@@ -122,6 +133,12 @@ export function Dashboard() {
   const [toRaw, setTo] = useState("");
   const to = toRaw.trim();
   const [giftNote, setGiftNote] = useState("");
+  // send by link: a claim link instead of a handle or address
+  const [byLink, setByLink] = useState(false);
+  const [sentLink, setSentLink] = useState<string | null>(null);
+  // timed gifts: when the gift can be opened
+  const [timed, setTimed] = useState(false);
+  const [giftAt, setGiftAt] = useState("");
   const [cover, setCover] = useState(true);
   const [mode, setMode] = useState<"self" | "send">("self");
   const [step, setStep] = useState<Step>("idle");
@@ -172,6 +189,45 @@ export function Dashboard() {
   const [stockAddr, setStockAddr] = useState<string>("");
   const [stockQuote, setStockQuote] = useState<StockQuote | null>(null);
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ok" | "none">("idle");
+
+  useEffect(() => { if (signedIn) loadSavings(); else setSavings(null); }, [signedIn, loadSavings]);
+
+  // put money into savings, take it out, or choose to keep the interest
+  async function saveAction(kind: "deposit" | "withdrawAll" | "keep" | "turnIntoData") {
+    const c = clients();
+    if (!c || !wallet || !status || !savings?.contract) return;
+    const addr = savings.contract as `0x${string}`;
+    setSaveNote(null);
+    setSaveBusy(kind);
+    try {
+      if (kind === "deposit") {
+        const units = BigInt(Math.round(Number(saveAmt) * 1e6));
+        if (!(units > 0n)) throw new Error("amount");
+        const allowance = await c.pub.readContract({ address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, addr] });
+        if (allowance < units) {
+          const h = await c.wal.writeContract({ address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [addr, units] });
+          await c.pub.waitForTransactionReceipt({ hash: h });
+        }
+        const h = await c.wal.writeContract({ address: addr, abi: vadoSavingsAbi, functionName: "deposit", args: [units] });
+        const rc = await c.pub.waitForTransactionReceipt({ hash: h });
+        if (rc.status !== "success") throw new Error("reverted");
+        await fetch("/api/savings", { method: "POST" }).catch(() => {});
+        setSaveNote(`Saved ${usd(Number(saveAmt))}. The interest will turn into data on your eSIM.`);
+      } else {
+        const h = kind === "withdrawAll"
+          ? await c.wal.writeContract({ address: addr, abi: vadoSavingsAbi, functionName: "withdrawAll", args: [wallet] })
+          : await c.wal.writeContract({ address: addr, abi: vadoSavingsAbi, functionName: "setKeepInterest", args: [kind === "keep"] });
+        const rc = await c.pub.waitForTransactionReceipt({ hash: h });
+        if (rc.status !== "success") throw new Error("reverted");
+        setSaveNote(kind === "withdrawAll" ? "Your savings are back in your wallet." : kind === "keep" ? "Your interest will stay in savings." : "Your interest will turn into data again.");
+      }
+      await Promise.all([loadSavings(), refreshChain()]);
+    } catch (e) {
+      setSaveNote(/rejected|denied/i.test(String(e)) ? "Cancelled in your wallet." : kind === "withdrawAll" ? "Couldn't withdraw right now. The vault may be short of cash for a moment. Try again soon." : "That didn't go through. Nothing was taken.");
+    } finally {
+      setSaveBusy(null);
+    }
+  }
 
   // low balance alerts: is this device subscribed?
   useEffect(() => {
@@ -461,16 +517,17 @@ export function Dashboard() {
   const viaStock = payWith === "stock";
   // the stock route can't add someone else's eSIM fee, so that stays a USDG-only option
   // sending to an X handle always pays for their eSIM, since they are probably new
-  const toHandle = mode === "send" && status?.x ? asHandle(to) : null;
+  const linkSend = mode === "send" && Boolean(status?.x) && byLink;
+  const toHandle = mode === "send" && status?.x && !byLink ? asHandle(to) : null;
   // several handles at once: a bulk send, the same amount to each
   const tokens = to.split(/[\s,]+/).filter(Boolean);
-  const manyTyped = mode === "send" && Boolean(status?.x) && tokens.length > 1;
+  const manyTyped = mode === "send" && Boolean(status?.x) && !byLink && tokens.length > 1;
   const badTokens = manyTyped ? tokens.filter((x) => !asHandle(x)) : [];
   const maxMany = DEPLOYMENT.vadoBatch ? 50 : 10;
   const many = manyTyped && badTokens.length === 0 ? [...new Set(tokens.map((x) => asHandle(x)!))] : null;
   const tooMany = Boolean(many && many.length > maxMany);
   const people = BigInt(many ? many.length : 1);
-  const coverFee = toHandle || many ? true : cover;
+  const coverFee = toHandle || many || linkSend ? true : cover;
   const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : coverFee && !viaStock ? fees.sim : 0n) : 0n;
   const totalUnits = (amountUnits + feeUnits) * people;
   const tooSmall = fees !== null && amountUnits < fees.min;
@@ -479,10 +536,12 @@ export function Dashboard() {
   const tooPoor = viaStock
     ? Boolean(stock && stockMax !== null && stockMax > BigInt(stock.balance))
     : usdg !== null && totalUnits > usdg;
-  const badTo = mode === "send" && !isAddress(to) && !toHandle && !(many && !tooMany);
-  const handleNeedsUsdg = Boolean((toHandle || many) && viaStock);
+  const giftIso = timed && giftAt ? new Date(giftAt).toISOString() : "";
+  const badTime = timed && (!giftAt || new Date(giftAt).getTime() < Date.now() + 5 * 60_000);
+  const badTo = mode === "send" && !linkSend && !isAddress(to) && !toHandle && !(many && !tooMany);
+  const handleNeedsUsdg = Boolean((toHandle || many || linkSend) && viaStock);
   const busy = step !== "idle" && step !== "done";
-  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && !handleNeedsUsdg && amountUnits > 0n
+  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && !badTime && !handleNeedsUsdg && amountUnits > 0n
     && (!viaStock || (stock !== null && stockQuote !== null));
 
   // stock tokens in this wallet, looked up when they choose to pay that way
@@ -533,17 +592,28 @@ export function Dashboard() {
       if (toHandle) {
         // the address that stands in for this handle until they sign in with X
         const r = await fetch("/api/handle", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle: toHandle, note: giftNote }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle: toHandle, note: giftNote, at: giftIso }),
         });
         const j = (await r.json().catch(() => null)) as { address?: string; noteSaved?: boolean } | null;
         if (!r.ok || !j?.address || !isAddress(j.address)) throw new Error("handle lookup failed");
         dest = j.address;
         noteLost = Boolean(giftNote.trim()) && !j.noteSaved;
       }
+      let link: string | null = null;
+      if (linkSend) {
+        // a fresh claim link; its address holds the gift until someone opens it
+        const r = await fetch("/api/sendlink", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: giftNote, at: giftIso }),
+        });
+        const j = (await r.json().catch(() => null)) as { address?: string; url?: string } | null;
+        if (!r.ok || !j?.address || !isAddress(j.address) || !j.url) throw new Error("link failed");
+        dest = j.address;
+        link = j.url;
+      }
       if (many) {
         // one stand-in address per handle, and the note saved for each
         const r = await fetch("/api/handle", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handles: many, note: giftNote }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handles: many, note: giftNote, at: giftIso }),
         });
         const j = (await r.json().catch(() => null)) as { people?: { handle: string; address: string }[]; noteSaved?: boolean } | null;
         if (!r.ok || !j?.people || j.people.length !== many.length || j.people.some((x) => !isAddress(x.address))) throw new Error("handle lookup failed");
@@ -634,7 +704,12 @@ export function Dashboard() {
       if (ok && firstSim) setSheet("esim");
       if (ok && mode === "send") {
         setGiftNote("");
-        setNote(toHandle
+        setTimed(false);
+        setGiftAt("");
+        if (link) setSentLink(link);
+        setNote(link
+          ? `Sent. Share the link below with them${giftIso ? `. It opens ${new Date(giftIso).toLocaleString()}` : ""}. Whoever opens it first gets the data.`
+          : toHandle
           ? `Sent. Give @${toHandle} this link: vado.digital/to/${toHandle}${noteLost ? ". Your note wasn't attached because you weren't signed in." : ""}`
           : `Sent. ${short(to)} can open Vado and sign in to see it.`);
       }
@@ -802,6 +877,7 @@ export function Dashboard() {
     { id: "esim", label: "My eSIM", icon: "M8 3h6l5 5v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm1 9h6v5H9z" },
     { id: "activity", label: "Activity", icon: "M4 6h16M4 12h16M4 18h10" },
     { id: "rewards", label: "Rewards", icon: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
+    { id: "savings", label: "Savings", icon: "M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 6l9-3 9 3v4H3zM8 14h2M14 14h2" },
   ];
   const Icon = ({ d }: { d: string }) => (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1042,17 +1118,53 @@ export function Dashboard() {
     <section className="panel">
       {mode === "send" && (
         <>
-          <label className="field">
-            <span>{status?.x ? "Their X handle or wallet address" : "Their wallet address"}</span>
-            <input value={toRaw} onChange={(e) => setTo(e.target.value)} placeholder={status?.x ? "@handle, several @handles, or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
-          </label>
-          {(toHandle || many) && (
+          {status?.x && (
+            <div className="seg seg-wide" role="tablist" aria-label="How to send">
+              <button type="button" className={!byLink ? "is-on" : ""} onClick={() => { setByLink(false); setSentLink(null); }}>To a person</button>
+              <button type="button" className={byLink ? "is-on" : ""} onClick={() => { setByLink(true); setSentLink(null); }}>As a link</button>
+            </div>
+          )}
+          {!byLink && (
             <label className="field">
-              <span>Add a note (optional)</span>
-              <input value={giftNote} onChange={(e) => setGiftNote(e.target.value.slice(0, 120))} placeholder="Safe travels" maxLength={120} />
+              <span>{status?.x ? "Their X handle or wallet address" : "Their wallet address"}</span>
+              <input value={toRaw} onChange={(e) => setTo(e.target.value)} placeholder={status?.x ? "@handle, several @handles, or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
             </label>
           )}
-          {many ? (
+          {(toHandle || many || linkSend) && (
+            <>
+              <label className="field">
+                <span>Add a note (optional)</span>
+                <input value={giftNote} onChange={(e) => setGiftNote(e.target.value.slice(0, 120))} placeholder="Safe travels" maxLength={120} />
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
+                <span>Open on a date, like a birthday or the day they land</span>
+              </label>
+              {timed && (
+                <label className="field">
+                  <span>Opens on</span>
+                  <input type="datetime-local" value={giftAt} onChange={(e) => setGiftAt(e.target.value)} />
+                </label>
+              )}
+              {timed && giftAt && badTime && <p className="muted">Pick a time at least a few minutes from now.</p>}
+            </>
+          )}
+          {linkSend ? (
+            sentLink ? (
+              <div className="sentlink">
+                <div className="row">
+                  <input readOnly value={sentLink} onFocus={(e) => e.currentTarget.select()} aria-label="Claim link" />
+                  <button type="button" className="btn btn-ghost" onClick={() => navigator.clipboard?.writeText(sentLink).catch(() => {})}>Copy</button>
+                </div>
+                <div className="row">
+                  <a className="btn btn-ghost" href={`https://wa.me/?text=${encodeURIComponent(`I sent you mobile data that works in 210+ countries: ${sentLink}`)}`} target="_blank" rel="noopener">WhatsApp</a>
+                  <a className="btn btn-ghost" href={`https://t.me/share/url?url=${encodeURIComponent(sentLink)}&text=${encodeURIComponent("I sent you mobile data that works in 210+ countries")}`} target="_blank" rel="noopener">Telegram</a>
+                </div>
+              </div>
+            ) : (
+              <p className="muted">{viaStock ? "Sending by link needs USDG, so their eSIM is paid for too." : "You get a link to share anywhere: WhatsApp, Telegram, a DM. Whoever opens it first signs in with email or X and gets the data, eSIM included."}</p>
+            )
+          ) : many ? (
             <p className="muted">
               {viaStock
                 ? "Sending to X handles needs USDG, so their eSIMs are paid for too."
@@ -1317,6 +1429,49 @@ export function Dashboard() {
     </section>
   );
 
+  const saveUsd = Number(saveAmt) || 0;
+  const perMonthUsd = (dollars: number) => (dollars * (savings?.estApy ?? 0.035)) / 12;
+  const savingsView = !savings ? <section className="panel"><p className="muted">Loading your savings…</p></section> : (
+    <>
+      <section className="panel vdx">
+        <div className="vdx-top">
+          <div>
+            <span className="vdx-num">{usd(savings.balance ?? 0)}</span>
+            <span className="vdx-unit">saved</span>
+          </div>
+          {(savings.earned ?? 0) > 0 && <span className="vdx-boost">{usd(savings.earned ?? 0)} interest so far</span>}
+        </div>
+        <p className="muted">
+          Your savings are lent out through the Steakhouse USDG vault on Morpho, the same one behind Robinhood Earn. The interest turns into data on your eSIM, about once it reaches {usd(Number(formatUnits(fees?.min ?? 2_000_000n, 6)))}. Your deposit stays yours, and you can take it out any time.
+        </p>
+        {cheapest && (savings.balance ?? 0) > 0 && (
+          <p className="muted">At the recent rate of about {Math.round((savings.estApy) * 1000) / 10}% a year, that's about {usd(perMonthUsd(savings.balance ?? 0))} a month, or {dataText(gbFor(perMonthUsd(savings.balance ?? 0)))} in {place}.</p>
+        )}
+      </section>
+      {!savings.live ? (
+        <section className="panel"><h2 className="panel-h">Coming very soon</h2><p className="muted">Savings switch on as soon as the contract is live.</p></section>
+      ) : (
+        <section className="panel">
+          <h2 className="panel-h">Add to savings</h2>
+          <div className="row">
+            <input inputMode="decimal" value={saveAmt} onChange={(e) => setSaveAmt(e.target.value.replace(/[^0-9.]/g, "").slice(0, 8))} aria-label="Amount to save in USDG" />
+            <button className="btn btn-primary" onClick={() => saveAction("deposit")} disabled={!!saveBusy || saveUsd <= 0 || !hasSim}>{saveBusy === "deposit" ? "Saving…" : "Save"}</button>
+          </div>
+          <p className="muted">
+            {!hasSim ? "Get your eSIM first, so the interest has somewhere to go." : cheapest && saveUsd > 0 ? `${usd(saveUsd)} saved earns about ${usd(perMonthUsd(saveUsd))} a month, about ${dataText(gbFor(perMonthUsd(saveUsd)))} in ${place}.` : "Pay in USDG from this wallet."}
+          </p>
+          {(savings.balance ?? 0) > 0 && (
+            <div className="row">
+              <button className="btn btn-ghost" onClick={() => saveAction("withdrawAll")} disabled={!!saveBusy}>{saveBusy === "withdrawAll" ? "Withdrawing…" : "Withdraw everything"}</button>
+              <button className="btn btn-ghost" onClick={() => saveAction(savings.keep ? "turnIntoData" : "keep")} disabled={!!saveBusy}>{savings.keep ? "Turn interest into data" : "Keep my interest"}</button>
+            </div>
+          )}
+          {saveNote && <p className="hint" role="status">{saveNote}</p>}
+          <p className="muted">The rate changes with borrowing demand. Lending carries risk: if a market in the vault fails, savings can lose value, and withdrawals depend on the vault having cash. Only save what you're comfortable with.</p>
+        </section>
+      )}
+    </>
+  );
   const stamps = account?.passport ?? [];
   const passportView = (
     <section className="panel">
@@ -1410,9 +1565,9 @@ export function Dashboard() {
 
   const TITLES: Record<View, string> = {
     overview: "", load: hasSim ? "Top up" : "Get your eSIM", send: "Send data",
-    esim: "My eSIM", activity: "Activity", rewards: "Rewards", help: "Help",
+    esim: "My eSIM", activity: "Activity", rewards: "Rewards", savings: "Savings", help: "Help",
   };
-  const needsAccount = view === "activity" || view === "rewards";
+  const needsAccount = view === "activity" || view === "rewards" || view === "savings";
   const themeIcon = dark
     ? "M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
     : "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
@@ -1436,6 +1591,7 @@ export function Dashboard() {
               <>
                 {view === "activity" && activity}
                 {view === "rewards" && rewardsView}
+                {view === "savings" && savingsView}
                 {view === "help" && help}
               </>
             )}

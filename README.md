@@ -24,6 +24,9 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **VDX points and invites.** Earn 10 VDX per $1 loaded or sent. Invite friends with your own link: you get 250 VDX and they get 50 when they make their first paid top-up, up to 50 friends. VDX is points inside the app, not a token.
 - **Low balance alerts.** Turn on phone notifications in My eSIM and get one when your balance drops under $1. On iPhone, add Vado to the Home Screen first.
 - **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
+- **Savings that pay for data.** Save USDG in the Steakhouse USDG vault on Morpho through Vado, and the interest turns into data on your eSIM. Your deposit stays yours and comes out any time.
+- **Send by link.** Pay once and get a claim link to share anywhere. Whoever opens it first signs in with email or X and gets the data, eSIM included.
+- **Timed gifts.** Gifts to a handle, a group or a link can be set to open on a date, like a birthday or the day someone lands.
 - **Most generous board.** `vado.digital/top` ranks everyone by data sent to other people.
 - **$VD on the landing page.** A purple strip under the hero with the coin, the contract, a copy button and a Buy on Pons link. The address and Pons link live in `lib/vdtoken.json`.
 - **$VD holder price.** Wallets holding enough $VD get 10% off data and earn VDX faster. Off until the token address is set.
@@ -61,6 +64,31 @@ deployed, the app falls back to one payment per person, up to 10 people.
 
 To deploy it: Actions tab, then "Deploy bulk send", then Run workflow, and type
 MAINNET. It uses the same `DEPLOYER_PRIVATE_KEY` secret as the main deploy.
+
+### Savings
+
+`VadoSavings` holds each saver's vault shares and what they put in. `harvest`
+can be called by anyone, but it only ever takes the interest above the
+deposit, and only as a `topUpFor` the saver's own wallet. Savers can switch
+that off and keep the interest, and withdraw everything at any time (as far as
+the vault has cash). The contract has no owner. The scheduled check harvests
+for every saver with an eSIM once their interest covers the minimum top-up.
+Merkl rewards on top of the vault rate aren't collected, so the rate is the
+vault's base rate.
+
+To deploy it: Actions tab, then "Deploy savings", then Run workflow, and type
+MAINNET. Until then the Savings screen says it's coming.
+
+### Send by link and timed gifts
+
+A claim link is a 14-character random code with its own stand-in address,
+held exactly like a gift to a handle. The first person to open it and sign in
+(email or X, through Privy) owns it; nobody else can. Email sign-in has to be
+switched on in the Privy dashboard.
+
+A timed gift is held until its time. If the person has already signed in, the
+scheduled check delivers it when it opens; if not, it's delivered when they
+sign in after that.
 
 ### VDX, invites and the board
 
@@ -121,6 +149,7 @@ the cent.
 | --- | --- |
 | `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, send data, capped auto top-up |
 | `contracts/src/VadoZap.sol` | Pay with a stock token: swaps to USDG, then pays |
+| `contracts/src/VadoSavings.sol` | Savings: lends deposits through a Morpho vault; only the interest can be turned into data, only for the saver |
 | `contracts/src/VadoBatch.sol` | Bulk send: pays for up to 50 recipients in one transaction and holds nothing |
 | `contracts/test/` | Contract tests, including fuzz tests on the refill cap and the swap helper |
 | `app/` | The website (Next.js): landing page, rates checker and price map |
@@ -134,6 +163,8 @@ the cent.
 | `lib/zap.ts` | Quotes and orders for paying with a stock |
 | `lib/pricing.ts` | Fee, displayed rates and the low-balance rule |
 | `lib/supplier/` | Supplier interface and the Citrus Mobile adapter |
+| `lib/savings.ts` | Turning savers' interest into data |
+| `lib/links.ts`, `app/g` | Claim links |
 | `lib/rewards.ts` | VDX points, invites and the givers' board |
 | `lib/vd.ts` | $VD holder tiers and the holder price |
 | `lib/alerts.ts`, `lib/push.ts` | Low balance alerts and phone notifications |
@@ -154,6 +185,8 @@ Robinhood Chain mainnet, chain ID 4663.
 | VadoZap | `0x5F97152E26551d472faF5EE7F197ca949F8FB417` |
 | USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
 | VadoBatch | Not deployed yet. See "Bulk send" above |
+| VadoSavings | Not deployed yet. See "Savings" above |
+| Savings vault | Steakhouse USDG on Morpho, `0xBeEff033F34C046626B8D0A041844C5d1A5409dd` |
 | $VD token | `0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89` |
 
 ## Run it locally
@@ -217,7 +250,7 @@ addresses to `contracts/deployments/4663.json`.
 ## Status
 
 Working on mainnet: buying an eSIM, topping up, paying with a stock, sending to
-a wallet, sending to an X handle and claiming it, bulk send, VDX points and invites, the givers' board, low balance alerts and the data passport.
+a wallet, sending to an X handle and claiming it, bulk send, VDX points and invites, the givers' board, low balance alerts, the data passport, savings, claim links and timed gifts.
 
 Still to come: the app in more languages, sending by link, and automatic
 refunds for gifts nobody claims.

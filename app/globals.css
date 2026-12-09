@@ -777,3 +777,7 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
     linear-gradient(165deg, #1f268a 0%, #2d38b4 60%, #3442c4 100%); }
   .vdband::before { display: none; }
 }
+
+/* send: person or link */
+.seg-wide { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
+.sentlink { display: grid; gap: 10px; }

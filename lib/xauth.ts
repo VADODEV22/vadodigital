@@ -43,3 +43,29 @@ export async function xUser(accessToken: string, env: Env = process.env): Promis
     return null;
   }
 }
+
+export interface PrivyUser {
+  /** Privy's id for the person, the same however they sign in. */
+  subject: string;
+  wallet: string | null;
+}
+
+/** Check a Privy access token for any sign-in method (email, X and so on). */
+export async function privyUser(accessToken: string, env: Env = process.env): Promise<PrivyUser | null> {
+  const cfg = xConfig(env);
+  if (!cfg || !accessToken) return null;
+  const client = new PrivyClient(cfg);
+  try {
+    const { user_id } = await client.utils().auth().verifyAccessToken(accessToken);
+    const user = await client.users()._get(user_id);
+    let wallet: string | null = null;
+    for (const a of user.linked_accounts) {
+      if (a.type === "wallet" && "wallet_client_type" in a && a.wallet_client_type === "privy" && a.chain_type === "ethereum") {
+        wallet = a.address.toLowerCase();
+      }
+    }
+    return { subject: user_id, wallet };
+  } catch {
+    return null;
+  }
+}

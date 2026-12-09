@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Hex } from "viem";
-import { DEPLOYMENT } from "../../../lib/deployment.ts";
+import { DEPLOYMENT, SELF_PAYERS } from "../../../lib/deployment.ts";
 import { fulfil } from "../../../lib/fulfil.ts";
 import { claimGifts, handleFor, holdGift, ownerOf } from "../../../lib/gifts.ts";
 import { paymentsFromTx } from "../../../lib/onchain.ts";
@@ -14,7 +14,7 @@ import type { PaymentEvent } from "../../../lib/fulfil.ts";
 // get in the way of the data itself, so any failure here is ignored.
 async function afterPaid(store: Store, p: PaymentEvent, toHandle: boolean) {
   const payer = p.payer.toLowerCase();
-  const self = !toHandle && (payer === p.recipient.toLowerCase() || payer === DEPLOYMENT.vadoZap.toLowerCase());
+  const self = !toHandle && (payer === p.recipient.toLowerCase() || SELF_PAYERS.some((x) => x.toLowerCase() === payer));
   const usd = Number(p.amountUnits) / 1e6;
   const pid = String(p.id);
   await awardPayment(store, { pid, payer, recipient: p.recipient, usd, self }, (w) => vdTier(store, w)).catch(() => {});
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
         await afterPaid(d.store, p, true);
         held += 1;
       } else {
-        const r = await fulfil(p, { ...d, feeBps: await holderFee(d.store, p.recipient), selfPayers: [DEPLOYMENT.vadoZap] });
+        const r = await fulfil(p, { ...d, feeBps: await holderFee(d.store, p.recipient), selfPayers: SELF_PAYERS });
         if (r.state === "done") await afterPaid(d.store, p, false);
         if (r.state === "busy") return NextResponse.json({ state: "busy" }, { status: 409 });
         if (r.state === "retry") return NextResponse.json({ state: "retry" }, { status: 502 });
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ state: "done", outcome: "held", handle, joined: Boolean(owner) });
   }
 
-  const result = await fulfil(payment, { ...d, feeBps: await holderFee(d.store, payment.recipient), selfPayers: [DEPLOYMENT.vadoZap] });
+  const result = await fulfil(payment, { ...d, feeBps: await holderFee(d.store, payment.recipient), selfPayers: SELF_PAYERS });
   if (result.state === "done") {
     await afterPaid(d.store, payment, false);
     return NextResponse.json({

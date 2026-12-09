@@ -66,13 +66,13 @@ test("signing in delivers held gifts once, with a new eSIM", async () => {
   await holdGift(gift(8n, "sam", 5, 0), "sam", { store });
 
   const first = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
-  assert.deepEqual(first, { state: "ok", wallet: WALLET, delivered: 2, usd: 15, waiting: 0, newSim: true });
+  assert.deepEqual(first, { state: "ok", wallet: WALLET, delivered: 2, usd: 15, waiting: 0, newSim: true, opensAt: null });
   assert.equal(calls.provision, 1);
   assert.deepEqual(calls.fund, [8.5, 4.25]);
   assert.ok(await getSim(store, WALLET));
 
   const again = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier });
-  assert.deepEqual(again, { state: "ok", wallet: WALLET, delivered: 0, usd: 0, waiting: 0, newSim: false });
+  assert.deepEqual(again, { state: "ok", wallet: WALLET, delivered: 0, usd: 0, waiting: 0, newSim: false, opensAt: null });
   assert.deepEqual(calls.fund, [8.5, 4.25]);
 
   const acts = await getActivity(store, WALLET);
@@ -86,7 +86,7 @@ test("a gift that fails at the supplier stays held for the next try", async () =
   await holdGift(gift(7n, "sam"), "sam", { store });
   const bad = fakeSupplier({ failFund: 402 });
   const r = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier: bad.supplier });
-  assert.deepEqual(r, { state: "ok", wallet: WALLET, delivered: 0, usd: 0, waiting: 1, newSim: false });
+  assert.deepEqual(r, { state: "ok", wallet: WALLET, delivered: 0, usd: 0, waiting: 1, newSim: false, opensAt: null });
 
   const good = fakeSupplier();
   const r2 = await claimGifts({ handle: "sam", subject: "x1", wallet: WALLET }, { store, supplier: good.supplier });

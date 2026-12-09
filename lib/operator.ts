@@ -2,7 +2,7 @@
 // a refill a user has already agreed to. It can't move funds anywhere else.
 import { createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { erc20Abi, vadoPayAbi } from "./abi.ts";
+import { erc20Abi, vadoPayAbi, vadoSavingsAbi } from "./abi.ts";
 import { MAINNET } from "./chain.ts";
 import { DEPLOYMENT } from "./deployment.ts";
 import { paymentFromTx, publicClient } from "./onchain.ts";
@@ -62,6 +62,29 @@ export function refillChain(): RefillChain | null {
     },
     async pull(wallet) {
       const hash = await wal.writeContract({ ...pay, functionName: "pull", args: [wallet as `0x${string}`] });
+      await pub.waitForTransactionReceipt({ hash });
+      return paymentFromTx(hash);
+    },
+  };
+}
+
+/** The operator's view of the savings contract, for turning interest into data. */
+export function savingsChain(): import("./savings.ts").SavingsChain | null {
+  const acct = account();
+  if (!acct || !DEPLOYMENT.vadoSavings) return null;
+  const pub = publicClient();
+  const rpc = process.env.RPC_URL ?? MAINNET.rpcUrl;
+  const chain = { id: MAINNET.id, name: MAINNET.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } } as const;
+  const wal = createWalletClient({ account: acct, chain, transport: http(rpc) });
+  const save = { address: DEPLOYMENT.vadoSavings, abi: vadoSavingsAbi } as const;
+  const user = (w: string) => w as `0x${string}`;
+  return {
+    shares: (w) => pub.readContract({ ...save, functionName: "sharesOf", args: [user(w)] }),
+    earned: (w) => pub.readContract({ ...save, functionName: "earned", args: [user(w)] }),
+    keep: (w) => pub.readContract({ ...save, functionName: "keepInterest", args: [user(w)] }),
+    minTopUp: () => pub.readContract({ address: DEPLOYMENT.vadoPay, abi: vadoPayAbi, functionName: "minTopUp" }),
+    async harvest(w) {
+      const hash = await wal.writeContract({ ...save, functionName: "harvest", args: [user(w)] });
       await pub.waitForTransactionReceipt({ hash });
       return paymentFromTx(hash);
     },

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { DEPLOYMENT } from "../../../lib/deployment.ts";
+import { DEPLOYMENT, SELF_PAYERS } from "../../../lib/deployment.ts";
 import { refillChain } from "../../../lib/operator.ts";
 import { checkOne, register } from "../../../lib/refill.ts";
 import { deps } from "../../../lib/server.ts";
@@ -23,6 +23,6 @@ export async function POST() {
   const on = rule.amountUnits > 0n;
   await register(d.store, wallet, on);
   // if they're already low, don't make them wait for the next check
-  const outcome = on ? await checkOne(wallet, { ...d, chain, selfPayers: [DEPLOYMENT.vadoZap] }).catch(() => "failed" as const) : null;
+  const outcome = on ? await checkOne(wallet, { ...d, chain, selfPayers: SELF_PAYERS }).catch(() => "failed" as const) : null;
   return NextResponse.json({ on, outcome });
 }

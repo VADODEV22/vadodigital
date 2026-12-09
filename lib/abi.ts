@@ -44,3 +44,16 @@ export const vadoBatchAbi = [
   { type: "function", name: "sendMany", stateMutability: "nonpayable", inputs: [{ name: "recipients", type: "address[]" }, { name: "amountEach", type: "uint256" }, { name: "coverSimFee", type: "bool" }], outputs: [{ name: "firstId", type: "uint256" }] },
   { type: "event", name: "BatchSent", inputs: [{ name: "sender", type: "address", indexed: true }, { name: "count", type: "uint256", indexed: false }, { name: "amountEach", type: "uint256", indexed: false }, { name: "total", type: "uint256", indexed: false }] },
 ] as const;
+
+export const vadoSavingsAbi = [
+  { type: "function", name: "deposit", stateMutability: "nonpayable", inputs: [{ name: "assets", type: "uint256" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "withdraw", stateMutability: "nonpayable", inputs: [{ name: "assets", type: "uint256" }, { name: "to", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "withdrawAll", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "setKeepInterest", stateMutability: "nonpayable", inputs: [{ name: "keep", type: "bool" }], outputs: [] },
+  { type: "function", name: "harvest", stateMutability: "nonpayable", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "earned", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "principalOf", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "sharesOf", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "keepInterest", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "bool" }] },
+] as const;

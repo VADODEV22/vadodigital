@@ -25,6 +25,8 @@ export interface HeldGift {
   at: string;
   /** A short message from the sender, shown when the gift is opened. */
   note?: string;
+  /** A timed gift can't be opened before this moment. */
+  opensAt?: string;
 }
 
 export const keys = {
@@ -34,7 +36,39 @@ export const keys = {
   owner: (handle: string) => `xowner:${handle}`,
   note: (handle: string, payer: string) => `xnote:${handle}:${payer.toLowerCase()}`,
   inbox: (handle: string) => `xinbox:${handle}`,
+  opens: (handle: string, payer: string) => `xopen:${handle}:${payer.toLowerCase()}`,
+  timed: "xtimed",
 };
+
+/** A gift time from the sender: a future moment within a year. Null if it isn't one. */
+export function cleanOpensAt(raw: string, now = new Date()): string | null {
+  const t = Date.parse(raw);
+  if (!Number.isFinite(t)) return null;
+  if (t <= now.getTime() + 60_000 || t > now.getTime() + 366 * 24 * 3600_000) return null;
+  return new Date(t).toISOString();
+}
+
+/** Keep a time for the gift this sender is about to pay for. */
+export async function saveOpensAt(store: Store, handle: string, payer: string, at: string): Promise<void> {
+  await store.set(keys.opens(handle, payer), at, { exSec: 24 * 60 * 60 });
+}
+
+/** Handles holding timed gifts, so the scheduled job can deliver them when they open. */
+export async function timedHandles(store: Store): Promise<string[]> {
+  const raw = await store.get(keys.timed);
+  return raw ? (JSON.parse(raw) as string[]) : [];
+}
+
+async function markTimed(store: Store, handle: string, on: boolean) {
+  const all = await timedHandles(store);
+  const next = on ? (all.includes(handle) ? all : [...all, handle]) : all.filter((h) => h !== handle);
+  if (next.length !== all.length) await store.set(keys.timed, JSON.stringify(next));
+}
+
+/** How a gift's recipient is shown to its sender. */
+export function recipientLabel(handle: string): string {
+  return handle.startsWith("~") ? "a claim link" : `@${handle}`;
+}
 
 /** "@Vado_Digital " -> "vado_digital". Null if it is not a valid X handle. */
 export function cleanHandle(raw: string): string | null {
@@ -129,12 +163,15 @@ export async function holdGift(
     const list = await pendingFor(store, handle);
     if (!list.some((g) => g.id === String(ev.id))) {
       const note = await store.getDel(keys.note(handle, ev.payer)).catch(() => null);
+      const opensAt = await store.getDel(keys.opens(handle, ev.payer)).catch(() => null);
       list.push({
         id: String(ev.id), payer: ev.payer.toLowerCase(), amountUnits: String(ev.amountUnits),
         simFeeUnits: String(ev.simFeeUnits), kind: ev.kind, txHash: ev.txHash, at,
         ...(note ? { note } : {}),
+        ...(opensAt && opensAt > at ? { opensAt } : {}),
       });
       await store.set(keys.gifts(handle), JSON.stringify(list));
+      if (opensAt && opensAt > at) await markTimed(store, handle, true);
     }
     const record: PaymentRecord = {
       status: "done", outcome: "held", wallet: ev.recipient.toLowerCase(), cents: 0, newSim: false, txHash: ev.txHash, at,
@@ -146,13 +183,13 @@ export async function holdGift(
 
   await addActivity(store, ev.payer.toLowerCase(), {
     id: String(ev.id), type: "gift_out", usd: Number(ev.amountUnits) / 1e6, feeUsd: Number(ev.simFeeUnits) / 1e6,
-    other: `@${handle}`, txHash: ev.txHash, at,
+    other: recipientLabel(handle), txHash: ev.txHash, at,
   }).catch(() => {});
   return { state: "done", record: out };
 }
 
 export type ClaimResult =
-  | { state: "ok"; wallet: string; delivered: number; usd: number; waiting: number; newSim: boolean }
+  | { state: "ok"; wallet: string; delivered: number; usd: number; waiting: number; newSim: boolean; opensAt: string | null }
   | { state: "busy" }
   | { state: "taken" };
 
@@ -182,7 +219,13 @@ export async function claimGifts(
     let usd = 0;
     let newSim = false;
     const notes: GiftNote[] = [];
+    const nowIso = (deps.now ? deps.now() : new Date()).toISOString();
     for (const g of list) {
+      // a timed gift waits until its moment
+      if (g.opensAt && g.opensAt > nowIso) {
+        left.push(g);
+        continue;
+      }
       const result = await fulfil(
         {
           id: BigInt(g.id), ref: `c${g.id}`, payer: g.payer, recipient: wallet, kind: g.kind,
@@ -205,7 +248,9 @@ export async function claimGifts(
     }
     if (left.length) await store.set(keys.gifts(who.handle), JSON.stringify(left));
     else await store.del(keys.gifts(who.handle));
-    return { state: "ok" as const, wallet, delivered, usd, waiting: left.length, newSim };
+    const timed = left.filter((g) => g.opensAt).map((g) => g.opensAt!).sort();
+    await markTimed(store, who.handle, timed.length > 0);
+    return { state: "ok" as const, wallet, delivered, usd, waiting: left.length, newSim, opensAt: timed[0] ?? null };
   });
   return out === "busy" ? { state: "busy" } : out;
 }
@@ -258,7 +303,24 @@ export async function linkWallet(
 }
 
 /** What is waiting for a handle. Payments are public on-chain, so this is safe to show. */
-export async function pendingTotal(store: Store, handle: string): Promise<{ usd: number; count: number }> {
+export async function pendingTotal(store: Store, handle: string): Promise<{ usd: number; count: number; opensAt: string | null }> {
   const list = await pendingFor(store, handle);
-  return { usd: list.reduce((sum, g) => sum + Number(g.amountUnits) / 1e6, 0), count: list.length };
+  const now = new Date().toISOString();
+  const timed = list.filter((g) => g.opensAt && g.opensAt > now).map((g) => g.opensAt!).sort();
+  return { usd: list.reduce((sum, g) => sum + Number(g.amountUnits) / 1e6, 0), count: list.length, opensAt: timed[0] ?? null };
+}
+
+/** Deliver timed gifts whose moment has come, for handles whose owner has already signed in. */
+export async function openDueGifts(deps: { store: Store; supplier: Supplier; feeBps?: number; now?: () => Date }): Promise<number> {
+  let delivered = 0;
+  const now = (deps.now ? deps.now() : new Date()).toISOString();
+  for (const handle of await timedHandles(deps.store)) {
+    const list = await pendingFor(deps.store, handle);
+    if (!list.some((g) => g.opensAt && g.opensAt <= now)) continue;
+    const owner = await ownerOf(deps.store, handle);
+    if (!owner) continue;
+    const r = await claimGifts({ handle, ...owner }, deps).catch(() => null);
+    if (r?.state === "ok") delivered += r.delivered;
+  }
+  return delivered;
 }
