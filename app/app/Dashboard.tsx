@@ -1202,7 +1202,7 @@ export function Dashboard() {
         </label>
         <p className="amount-gb">
           {cheapest && payDollars > 0
-            ? `about ${dataText(gbFor(payDollars) * (rewards && rewards.tier > 0 ? 95 / 85 : 1))} in ${place}`
+            ? `about ${dataText(gbFor(payDollars) * (mode === "self" && rewards && rewards.tier > 0 ? 95 / 85 : 1))} in ${place}`
             : account && account.heldUsd > 0 && !hasSim
               ? `plus ${usd(account.heldUsd)} waiting from a gift`
               : "of data balance"}
@@ -1276,10 +1276,10 @@ export function Dashboard() {
       )}
 
       <dl className="sum">
-        <div><dt>Data balance</dt><dd>{usd(payDollars * (rewards && rewards.tier > 0 ? 95 / 85 : 1))}</dd></div>
+        <div><dt>Data balance</dt><dd>{usd(payDollars * (mode === "self" && rewards && rewards.tier > 0 ? 95 / 85 : 1))}</dd></div>
         {feeUnits > 0n && <div><dt>eSIM, one time</dt><dd>{usd(Number(formatUnits(feeUnits, 6)))}</dd></div>}
-        {rewards && rewards.tier > 0 && <div><dt>VD holder discount</dt><dd>10% off</dd></div>}
-        {rewards?.vd.live && rewards.tier === 0 && rewards.vd.min && (
+        {mode === "self" && rewards && rewards.tier > 0 && <div><dt>VD holder discount</dt><dd>10% off</dd></div>}
+        {mode === "self" && rewards?.vd.live && rewards.tier === 0 && rewards.vd.min && (
           <div><dt>Hold {compact(rewards.vd.min)} $VD</dt><dd>for 10% off</dd></div>
         )}
         <div className="sum-total"><dt>You pay</dt><dd>
