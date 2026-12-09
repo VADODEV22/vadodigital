@@ -5,7 +5,7 @@ import {
   createPublicClient, createWalletClient, custom, defineChain, formatUnits, isAddress, parseUnits,
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
-import { erc20Abi, vadoBatchAbi, vadoPayAbi, vadoSavingsAbi } from "../../lib/abi.ts";
+import { erc20Abi, vadoBatchAbi, vadoFamilyAbi, vadoPayAbi, vadoSavingsAbi } from "../../lib/abi.ts";
 import vdToken from "../../lib/vdtoken.json" with { type: "json" };
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
 import { dataText, priceBand } from "../../lib/pricing.ts";
@@ -51,10 +51,15 @@ interface Account {
 }
 const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(n));
 
-type View = "overview" | "load" | "send" | "esim" | "activity" | "rewards" | "savings" | "help";
+type View = "overview" | "load" | "send" | "esim" | "activity" | "rewards" | "savings" | "family" | "help";
 interface Savings {
   live: boolean; estApy: number; contract?: string; balance?: number; principal?: number; earned?: number; keep?: boolean; lastHarvest?: string | null;
 }
+interface FamilyMember {
+  address: string; handle: string | null; amount: number; cap: number; room: number; hasSim: boolean; dataUsd: number | null;
+  last: { outcome: string; at: string } | null;
+}
+interface Family { live: boolean; contract?: string; allowance?: number; members?: FamilyMember[] }
 interface Rewards {
   code: string; link: string; vdx: number; referrals: number; maxReferrals: number; gaveUsd: number;
   tier: number; multiplier: number; vd: { live: boolean; min?: number; high?: number };
@@ -118,6 +123,16 @@ export function Dashboard() {
   const loadSavings = useCallback(async () => {
     const r = await fetch("/api/savings", { cache: "no-store" }).catch(() => null);
     if (r?.ok) setSavings((await r.json()) as Savings);
+  }, []);
+  const [family, setFamily] = useState<Family | null>(null);
+  const [famWho, setFamWho] = useState("");
+  const [famAmt, setFamAmt] = useState("5");
+  const [famCap, setFamCap] = useState("20");
+  const [famBusy, setFamBusy] = useState<string | null>(null);
+  const [famNote, setFamNote] = useState<string | null>(null);
+  const loadFamily = useCallback(async () => {
+    const r = await fetch("/api/family", { cache: "no-store" }).catch(() => null);
+    if (r?.ok) setFamily((await r.json()) as Family);
   }, []);
   const [alertsOn, setAlertsOn] = useState<boolean | null>(null);
   const [alertBusy, setAlertBusy] = useState(false);
@@ -191,6 +206,57 @@ export function Dashboard() {
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ok" | "none">("idle");
 
   useEffect(() => { if (signedIn) loadSavings(); else setSavings(null); }, [signedIn, loadSavings]);
+  useEffect(() => { if (signedIn) loadFamily(); else setFamily(null); }, [signedIn, loadFamily]);
+
+  // family plan: add someone, change nothing else; or take them off
+  async function familyAction(kind: "add" | "remove" | "allow", member?: string) {
+    const c = clients();
+    if (!c || !wallet || !status || !family?.contract) return;
+    const addr = family.contract as `0x${string}`;
+    setFamNote(null);
+    setFamBusy(kind === "remove" ? `remove:${member}` : kind);
+    try {
+      const caps = (family.members ?? []).reduce((t, m) => t + m.cap, 0);
+      const allowFor = async (dollars: number) => {
+        const units = BigInt(Math.round(dollars * 1e6));
+        const now = await c.pub.readContract({ address: status.contracts.usdg, abi: erc20Abi, functionName: "allowance", args: [wallet, addr] });
+        if (now >= units) return;
+        const h = await c.wal.writeContract({ address: status.contracts.usdg, abi: erc20Abi, functionName: "approve", args: [addr, units] });
+        await c.pub.waitForTransactionReceipt({ hash: h });
+      };
+      if (kind === "add") {
+        const amount = Number(famAmt), cap = Number(famCap);
+        if (!(amount > 0) || !(cap >= amount)) { setFamNote("The monthly limit has to be at least one top-up."); return; }
+        const f = await fetch(`/api/family?find=${encodeURIComponent(famWho.trim())}`).then(async (r) => ({ ok: r.ok, body: await r.json() })).catch(() => null);
+        if (!f?.ok) {
+          setFamNote(f?.body?.error === "not_on_vado" ? `@${f.body.handle} isn't on Vado yet. Send them data first, and add them once they've claimed it.` : "Type an @handle or a wallet address.");
+          return;
+        }
+        const who = f.body.wallet as `0x${string}`;
+        if (who.toLowerCase() === wallet.toLowerCase()) { setFamNote("You're already the one paying. Add someone else."); return; }
+        const h = await c.wal.writeContract({ address: addr, abi: vadoFamilyAbi, functionName: "setMember", args: [who, BigInt(Math.round(amount * 1e6)), BigInt(Math.round(cap * 1e6))] });
+        const rc = await c.pub.waitForTransactionReceipt({ hash: h });
+        if (rc.status !== "success") throw new Error("reverted");
+        await allowFor(caps + cap);
+        await fetch("/api/family", { method: "POST" }).catch(() => {});
+        setFamWho("");
+        setFamNote(`${f.body.handle ? `@${f.body.handle}` : short(who)} is on your plan. When they run low, we'll top them up ${usd(amount)} at a time.`);
+      } else if (kind === "allow") {
+        await allowFor(caps);
+        setFamNote("Done. Your plan can cover everyone's monthly limit now.");
+      } else if (member) {
+        const h = await c.wal.writeContract({ address: addr, abi: vadoFamilyAbi, functionName: "removeMember", args: [member as `0x${string}`] });
+        const rc = await c.pub.waitForTransactionReceipt({ hash: h });
+        if (rc.status !== "success") throw new Error("reverted");
+        setFamNote("Taken off your plan.");
+      }
+      await loadFamily();
+    } catch (e) {
+      setFamNote(/rejected|denied/i.test(String(e)) ? "Cancelled in your wallet." : "That didn't go through. Nothing was taken.");
+    } finally {
+      setFamBusy(null);
+    }
+  }
 
   // put money into savings, take it out, or choose to keep the interest
   async function saveAction(kind: "deposit" | "withdrawAll" | "keep" | "turnIntoData") {
@@ -878,6 +944,7 @@ export function Dashboard() {
     { id: "activity", label: "Activity", icon: "M4 6h16M4 12h16M4 18h10" },
     { id: "rewards", label: "Rewards", icon: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
     { id: "savings", label: "Savings", icon: "M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 6l9-3 9 3v4H3zM8 14h2M14 14h2" },
+    { id: "family", label: "Family", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M17 11a3 3 0 1 0 0-6M18 14.5a5.5 5.5 0 0 1 3.5 5.5" },
   ];
   const Icon = ({ d }: { d: string }) => (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1472,6 +1539,63 @@ export function Dashboard() {
       )}
     </>
   );
+  const famMembers = family?.members ?? [];
+  const famCaps = famMembers.reduce((t, m) => t + m.cap, 0);
+  const FAM_LAST: Record<string, string> = {
+    topped_up: "Topped up", limit_reached: "Hit this month's limit", cant_pay: "Your wallet couldn't cover a top-up", failed: "A top-up didn't go through",
+  };
+  const familyView = !family ? <section className="panel"><p className="muted">Loading your family plan…</p></section> : (
+    <>
+      <section className="panel">
+        <h2 className="panel-h">One wallet pays. Nobody runs out.</h2>
+        <p className="muted">Add the people you look after. When their data runs low, we top them up from your wallet, within the limits you set. You can take anyone off at any time, and they can leave whenever they want.</p>
+      </section>
+      {!family.live ? (
+        <section className="panel"><h2 className="panel-h">Coming very soon</h2><p className="muted">Family plans switch on as soon as the contract is live.</p></section>
+      ) : (
+        <>
+          {famMembers.length > 0 && (
+            <section className="panel">
+              <ul className="acts fam">
+                {famMembers.map((m) => (
+                  <li key={m.address}>
+                    <div>
+                      <strong>{m.handle ? `@${m.handle}` : short(m.address)}</strong>
+                      <span className="muted">
+                        {!m.hasSim ? "No eSIM yet" : m.dataUsd !== null ? `${usd(m.dataUsd)} of data left` : "eSIM ready"}
+                        {` · ${usd(m.amount)} at a time, up to ${usd(m.cap)} a month · ${usd(m.room)} left this month`}
+                      </span>
+                      {m.last && FAM_LAST[m.last.outcome] && (
+                        <span className="muted">{FAM_LAST[m.last.outcome]}, {new Date(m.last.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+                      )}
+                    </div>
+                    <button className="btn btn-ghost" onClick={() => familyAction("remove", m.address)} disabled={!!famBusy}>{famBusy === `remove:${m.address}` ? "Removing…" : "Remove"}</button>
+                  </li>
+                ))}
+              </ul>
+              {(family.allowance ?? 0) < famCaps && (
+                <>
+                  <p className="muted">Your wallet only lets the plan spend {usd(family.allowance ?? 0)}, less than everyone's monthly limits added up ({usd(famCaps)}).</p>
+                  <button className="btn btn-ghost btn-wide" onClick={() => familyAction("allow")} disabled={!!famBusy}>{famBusy === "allow" ? "Working…" : `Let the plan spend up to ${usd(famCaps)}`}</button>
+                </>
+              )}
+            </section>
+          )}
+          <section className="panel">
+            <h2 className="panel-h">Add someone</h2>
+            <div className="row"><input value={famWho} onChange={(e) => setFamWho(e.target.value.slice(0, 64))} placeholder="@handle or wallet address" spellCheck={false} autoCapitalize="off" aria-label="Who to add" /></div>
+            <div className="row">
+              <label className="field-sm">Each top-up<input inputMode="decimal" value={famAmt} onChange={(e) => setFamAmt(e.target.value.replace(/[^0-9.]/g, "").slice(0, 6))} aria-label="Each top-up in dollars" /></label>
+              <label className="field-sm">Monthly limit<input inputMode="decimal" value={famCap} onChange={(e) => setFamCap(e.target.value.replace(/[^0-9.]/g, "").slice(0, 7))} aria-label="Monthly limit in dollars" /></label>
+            </div>
+            <button className="btn btn-primary btn-wide" onClick={() => familyAction("add")} disabled={!!famBusy || famWho.trim().length < 2 || famMembers.length >= 8}>{famBusy === "add" ? "Adding…" : "Add to my plan"}</button>
+            <p className="muted">They need a Vado eSIM to be topped up. Paid in USDG from this wallet, only when they're running low. Up to 8 people.</p>
+            {famNote && <p className="hint" role="status">{famNote}</p>}
+          </section>
+        </>
+      )}
+    </>
+  );
   const stamps = account?.passport ?? [];
   const passportView = (
     <section className="panel">
@@ -1565,9 +1689,9 @@ export function Dashboard() {
 
   const TITLES: Record<View, string> = {
     overview: "", load: hasSim ? "Top up" : "Get your eSIM", send: "Send data",
-    esim: "My eSIM", activity: "Activity", rewards: "Rewards", savings: "Savings", help: "Help",
+    esim: "My eSIM", activity: "Activity", rewards: "Rewards", savings: "Savings", family: "Family plan", help: "Help",
   };
-  const needsAccount = view === "activity" || view === "rewards" || view === "savings";
+  const needsAccount = view === "activity" || view === "rewards" || view === "savings" || view === "family";
   const themeIcon = dark
     ? "M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
     : "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
@@ -1592,6 +1716,7 @@ export function Dashboard() {
                 {view === "activity" && activity}
                 {view === "rewards" && rewardsView}
                 {view === "savings" && savingsView}
+                {view === "family" && familyView}
                 {view === "help" && help}
               </>
             )}

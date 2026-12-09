@@ -24,6 +24,7 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **VDX points and invites.** Earn 10 VDX per $1 loaded or sent. Invite friends with your own link: you get 250 VDX and they get 50 when they make their first paid top-up, up to 50 friends. VDX is points inside the app, not a token.
 - **Low balance alerts.** Turn on phone notifications in My eSIM and get one when your balance drops under $1. On iPhone, add Vado to the Home Screen first.
 - **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
+- **Family plan.** One wallet pays for up to 8 people. When someone on the plan runs low, Vado tops them up from the payer's wallet, within the per-top-up amount and monthly limit the payer sets.
 - **Savings that pay for data.** Save USDG in the Steakhouse USDG vault on Morpho through Vado, and the interest turns into data on your eSIM. Your deposit stays yours and comes out any time.
 - **Send by link.** Pay once and get a claim link to share anywhere. Whoever opens it first signs in with email or X and gets the data, eSIM included.
 - **Timed gifts.** Gifts to a handle, a group or a link can be set to open on a date, like a birthday or the day someone lands.
@@ -78,6 +79,26 @@ vault's base rate.
 
 Live on Robinhood Chain at `0xC460A7ebD5Cb3Bc3bc3491e6d270EeFdFcBC1C6E`,
 lending through the Steakhouse USDG vault `0xBeEff033F34C046626B8D0A041844C5d1A5409dd`.
+
+### Family plan
+
+`VadoFamily` lets one wallet look after other people's data. The payer adds a
+member with `setMember(member, amount, cap)`: each top-up is `amount`, and no
+more than `cap` can go to that member in any 30 days. The payer approves the
+contract to spend USDG, and that's all the money it can touch.
+
+When a member's data balance drops under the refill line, the scheduled job
+calls `topUp(payer, member)`. Only Vado's operator can call it, and the contract
+checks the limit before it moves anything. The USDG goes from the payer's wallet
+straight into a `VadoPay.topUpFor` for the member, so the contract never holds
+money. The member sees it in their activity as coming from the payer.
+
+The payer can remove anyone with `removeMember`, and a member can leave with
+`leave(payer)`. Up to 8 members per payer. The contract has no owner and no
+settings. Members need a Vado eSIM before they can be topped up.
+
+To deploy it: Actions tab, then "Deploy family plan", then Run workflow, and
+type MAINNET. Until then the Family screen says it's coming.
 
 ### Send by link and timed gifts
 
@@ -149,6 +170,7 @@ the cent.
 | --- | --- |
 | `contracts/src/VadoPay.sol` | Payment contract: buy an eSIM, top up, send data, capped auto top-up |
 | `contracts/src/VadoZap.sol` | Pay with a stock token: swaps to USDG, then pays |
+| `contracts/src/VadoFamily.sol` | Family plan: tops up members from the payer's wallet, within the payer's limits |
 | `contracts/src/VadoSavings.sol` | Savings: lends deposits through a Morpho vault; only the interest can be turned into data, only for the saver |
 | `contracts/src/VadoBatch.sol` | Bulk send: pays for up to 50 recipients in one transaction and holds nothing |
 | `contracts/test/` | Contract tests, including fuzz tests on the refill cap and the swap helper |
@@ -185,7 +207,8 @@ Robinhood Chain mainnet, chain ID 4663.
 | VadoZap | `0x5F97152E26551d472faF5EE7F197ca949F8FB417` |
 | USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
 | VadoBatch | Not deployed yet. See "Bulk send" above |
-| VadoSavings | Not deployed yet. See "Savings" above |
+| VadoSavings | `0xC460A7ebD5Cb3Bc3bc3491e6d270EeFdFcBC1C6E` |
+| VadoFamily | Not deployed yet. See "Family plan" above |
 | Savings vault | Steakhouse USDG on Morpho, `0xBeEff033F34C046626B8D0A041844C5d1A5409dd` |
 | $VD token | `0xc3462d6a80ba538dce77171bcb5d02ec1fe3cc89` |
 

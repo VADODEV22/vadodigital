@@ -1,0 +1,83 @@
+name: Deploy family plan
+
+# Deploys VadoFamily, the family plan, next to the VadoPay that is already live.
+# Uses the same DEPLOYER_PRIVATE_KEY secret as the main deploy. The contract has
+# no owner and no settings, so the deployer gets no power over anything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type MAINNET to confirm this spends real ETH"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: deploy-mainnet
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      IN_CONFIRM: ${{ inputs.confirm }}
+      RPC_URL: https://rpc.mainnet.chain.robinhood.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check inputs
+        run: |
+          [ "$IN_CONFIRM" = "MAINNET" ] || { echo "Type MAINNET in the confirm box."; exit 1; }
+          echo "VADO_PAY=$(jq -r .vadoPay contracts/deployments/4663.json)" >> "$GITHUB_ENV"
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Install libraries
+        working-directory: contracts
+        run: forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0
+
+      - name: Run the tests first
+        working-directory: contracts
+        run: forge test
+
+      - name: Deploy
+        working-directory: contracts
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+        run: |
+          [ -n "$DEPLOYER_PRIVATE_KEY" ] || { echo "Add the DEPLOYER_PRIVATE_KEY secret first."; exit 1; }
+          [ "$(cast chain-id --rpc-url "$RPC_URL")" = "4663" ] || { echo "RPC is not Robinhood Chain mainnet."; exit 1; }
+          DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
+          BAL=$(cast balance "$DEPLOYER" --rpc-url "$RPC_URL")
+          echo "Deployer wallet: $DEPLOYER"
+          echo "Its ETH on Robinhood Chain: $(cast from-wei "$BAL") ETH"
+          if [ "$(echo "$BAL < 100000000000000" | bc)" = "1" ]; then
+            echo "Not enough gas. Send a little ETH on Robinhood Chain to $DEPLOYER and run this again."
+            echo "**Not enough gas.** Send a little ETH on Robinhood Chain to \`$DEPLOYER\`, then run this again." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          forge script script/DeployFamily.s.sol --rpc-url "$RPC_URL" --broadcast --slow --private-key "$DEPLOYER_PRIVATE_KEY"
+          cat deployments/4663-family.json
+
+      - name: Save the address to the repo
+        run: |
+          git config user.name "VADODEV22"
+          git config user.email "VADODEV22@users.noreply.github.com"
+          git add contracts/deployments/4663-family.json
+          git commit -m "Record the family plan contract address"
+          git push
+
+      - name: Verify source on the explorer
+        continue-on-error: true
+        working-directory: contracts
+        run: |
+          FAM=$(jq -r .vadoFamily deployments/4663-family.json)
+          forge verify-contract "$FAM" src/VadoFamily.sol:VadoFamily --chain-id 4663 --verifier blockscout --verifier-url https://robinhoodchain.blockscout.com/api/ --rpc-url "$RPC_URL" --guess-constructor-args --watch
+
+      - name: Summary
+        run: |
+          {
+            echo "## The family plan is on Robinhood Chain"
+            echo "- VadoFamily: \`$(jq -r .vadoFamily contracts/deployments/4663-family.json)\`"
+            echo "If the site still says coming soon after a few minutes, redeploy it from Vercel."
+          } >> "$GITHUB_STEP_SUMMARY"

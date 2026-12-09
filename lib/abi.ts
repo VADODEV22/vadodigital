@@ -57,3 +57,13 @@ export const vadoSavingsAbi = [
   { type: "function", name: "sharesOf", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "keepInterest", stateMutability: "view", inputs: [{ name: "saver", type: "address" }], outputs: [{ type: "bool" }] },
 ] as const;
+
+export const vadoFamilyAbi = [
+  { type: "function", name: "setMember", stateMutability: "nonpayable", inputs: [{ name: "member", type: "address" }, { name: "amount", type: "uint128" }, { name: "cap", type: "uint128" }], outputs: [] },
+  { type: "function", name: "removeMember", stateMutability: "nonpayable", inputs: [{ name: "member", type: "address" }], outputs: [] },
+  { type: "function", name: "leave", stateMutability: "nonpayable", inputs: [{ name: "payer", type: "address" }], outputs: [] },
+  { type: "function", name: "topUp", stateMutability: "nonpayable", inputs: [{ name: "payer", type: "address" }, { name: "member", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "membersOf", stateMutability: "view", inputs: [{ name: "payer", type: "address" }], outputs: [{ type: "address[]" }] },
+  { type: "function", name: "room", stateMutability: "view", inputs: [{ name: "payer", type: "address" }, { name: "member", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "memberOf", stateMutability: "view", inputs: [{ name: "payer", type: "address" }, { name: "member", type: "address" }], outputs: [{ name: "amount", type: "uint128" }, { name: "cap", type: "uint128" }, { name: "windowStart", type: "uint64" }, { name: "spent", type: "uint128" }] },
+] as const;

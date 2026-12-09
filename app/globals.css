@@ -781,3 +781,9 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 /* send: person or link */
 .seg-wide { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
 .sentlink { display: grid; gap: 10px; }
+
+/* family plan */
+.fam li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fam li .muted { margin: 0; font-size: 14px; }
+.field-sm { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 14px; color: var(--muted, inherit); }
+.row .field-sm input, .field-sm input { width: 100%; flex: none; }

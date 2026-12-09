@@ -2,7 +2,7 @@
 // a refill a user has already agreed to. It can't move funds anywhere else.
 import { createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { erc20Abi, vadoPayAbi, vadoSavingsAbi } from "./abi.ts";
+import { erc20Abi, vadoPayAbi, vadoSavingsAbi, vadoFamilyAbi } from "./abi.ts";
 import { MAINNET } from "./chain.ts";
 import { DEPLOYMENT } from "./deployment.ts";
 import { paymentFromTx, publicClient } from "./onchain.ts";
@@ -85,6 +85,39 @@ export function savingsChain(): import("./savings.ts").SavingsChain | null {
     minTopUp: () => pub.readContract({ address: DEPLOYMENT.vadoPay, abi: vadoPayAbi, functionName: "minTopUp" }),
     async harvest(w) {
       const hash = await wal.writeContract({ ...save, functionName: "harvest", args: [user(w)] });
+      await pub.waitForTransactionReceipt({ hash });
+      return paymentFromTx(hash);
+    },
+  };
+}
+
+export function familyChain(): import("./family.ts").FamilyChain | null {
+  const acct = account();
+  if (!acct || !DEPLOYMENT.vadoFamily) return null;
+  const pub = publicClient();
+  const rpc = process.env.RPC_URL ?? MAINNET.rpcUrl;
+  const chain = { id: MAINNET.id, name: MAINNET.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } } as const;
+  const wal = createWalletClient({ account: acct, chain, transport: http(rpc) });
+  const fam = { address: DEPLOYMENT.vadoFamily, abi: vadoFamilyAbi } as const;
+  const a = (w: string) => w as `0x${string}`;
+  return {
+    members: async (p) => [...(await pub.readContract({ ...fam, functionName: "membersOf", args: [a(p)] }))],
+    async rule(p, m) {
+      const [r, room] = await Promise.all([
+        pub.readContract({ ...fam, functionName: "memberOf", args: [a(p), a(m)] }),
+        pub.readContract({ ...fam, functionName: "room", args: [a(p), a(m)] }),
+      ]);
+      return { amountUnits: r[0], roomUnits: room };
+    },
+    async spendable(p) {
+      const [bal, allowance] = await Promise.all([
+        pub.readContract({ address: DEPLOYMENT.usdg, abi: erc20Abi, functionName: "balanceOf", args: [a(p)] }),
+        pub.readContract({ address: DEPLOYMENT.usdg, abi: erc20Abi, functionName: "allowance", args: [a(p), DEPLOYMENT.vadoFamily!] }),
+      ]);
+      return bal < allowance ? bal : allowance;
+    },
+    async topUp(p, m) {
+      const hash = await wal.writeContract({ ...fam, functionName: "topUp", args: [a(p), a(m)] });
       await pub.waitForTransactionReceipt({ hash });
       return paymentFromTx(hash);
     },
