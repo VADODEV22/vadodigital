@@ -24,6 +24,9 @@ Live at [vado.digital](https://vado.digital). Built on Robinhood Chain.
 - **VDX points and invites.** Earn 10 VDX per $1 loaded or sent. Invite friends with your own link: you get 250 VDX and they get 50 when they make their first paid top-up, up to 50 friends. VDX is points inside the app, not a token.
 - **Low balance alerts.** Turn on phone notifications in My eSIM and get one when your balance drops under $1. On iPhone, add Vado to the Home Screen first.
 - **Data passport.** A stamp for every country you use Vado data in, collected when you open the app there.
+- **Data Drops.** One payment, one link, split between the first people to open it. One share per X account. The sender can take back whatever isn't claimed.
+- **Request data.** A "top me up" link anyone can pay from their own wallet, straight onto your eSIM.
+- **Roaming vs Vado.** The dashboard shows what a $12 carrier day pass would have cost on the days you were online, next to what Vado cost, with a card to share.
 - **Family plan.** One wallet pays for up to 8 people. When someone on the plan runs low, Vado tops them up from the payer's wallet, within the per-top-up amount and monthly limit the payer sets.
 - **Savings that pay for data.** Save USDG in the Steakhouse USDG vault on Morpho through Vado, and the interest turns into data on your eSIM. Your deposit stays yours and comes out any time.
 - **Send by link.** Pay once and get a claim link to share anywhere. Whoever opens it first signs in with email or X and gets the data, eSIM included.
@@ -79,6 +82,29 @@ vault's base rate.
 
 Live on Robinhood Chain at `0xC460A7ebD5Cb3Bc3bc3491e6d270EeFdFcBC1C6E`,
 lending through the Steakhouse USDG vault `0xBeEff033F34C046626B8D0A041844C5d1A5409dd`.
+
+### Data Drops
+
+A drop is a gift held under a secret code, like a claim link, but shared. The
+sender picks how many people and how much each gets (at least the eSIM fee plus
+the minimum top-up), creates the drop with `POST /api/drop`, and pays the whole
+amount to the drop's address with `topUpFor`. Claims go through `/d/<code>`:
+sign in with X, one share per X account and per wallet. A newcomer's share pays
+for their eSIM first and the rest becomes data; someone with an eSIM gets the
+whole share as data. The sender can take back whatever is left as data on their
+own eSIM, which closes the drop. Logic in `lib/drops.ts`.
+
+### Request data
+
+`vado.digital/r/@handle?a=10&m=note` (or a wallet address) shows who's asking
+and opens Send with the handle, amount and note filled in. Anyone pays it from
+their own wallet. Make one from the Top up screen.
+
+### Roaming vs Vado
+
+From the last 60 days of usage: days with real use times $12 (AT&T International
+Day Pass and Verizon TravelPass), against what Vado charged on those days. The
+share card is drawn in the browser. Logic in `lib/roaming.ts`.
 
 ### Family plan
 

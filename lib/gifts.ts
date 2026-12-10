@@ -127,7 +127,7 @@ export async function ownerOf(store: Store, handle: string): Promise<Owner | nul
   return raw ? (JSON.parse(raw) as Owner) : null;
 }
 
-async function withLock<T>(store: Store, handle: string, work: () => Promise<T>): Promise<T | "busy"> {
+export async function withLock<T>(store: Store, handle: string, work: () => Promise<T>): Promise<T | "busy"> {
   for (let i = 0; i < 6; i++) {
     if (await store.set(keys.lock(handle), "1", { nx: true, exSec: 120 })) {
       try {

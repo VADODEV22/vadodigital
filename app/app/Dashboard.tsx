@@ -5,6 +5,8 @@ import {
   createPublicClient, createWalletClient, custom, defineChain, formatUnits, isAddress, parseUnits,
   type Address, type EIP1193Provider, type Hex,
 } from "viem";
+import { RequestLink } from "./RequestLink.tsx";
+import { RoamingCard } from "./RoamingCard.tsx";
 import { erc20Abi, vadoBatchAbi, vadoFamilyAbi, vadoPayAbi, vadoSavingsAbi } from "../../lib/abi.ts";
 import vdToken from "../../lib/vdtoken.json" with { type: "json" };
 import { COUNTRY_CODES, countryName } from "../../lib/countries.ts";
@@ -48,6 +50,7 @@ interface Account {
   cap?: { usd: number; spentUsd: number; paused: boolean } | null;
   passport?: { c: string; at: string }[];
   stamped?: string | null;
+  handle?: string | null;
 }
 const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(n));
 
@@ -150,6 +153,22 @@ export function Dashboard() {
   const [giftNote, setGiftNote] = useState("");
   // send by link: a claim link instead of a handle or address
   const [byLink, setByLink] = useState(false);
+  const [dropOn, setDropOn] = useState(false);
+  const [dropN, setDropN] = useState("10");
+  const [myDrops, setMyDrops] = useState<{ code: string; url: string; n: number; share: number; claimed: number; funded: boolean; closed: boolean; leftover: number; at: string }[] | null>(null);
+  const [dropBusy, setDropBusy] = useState<string | null>(null);
+  const loadDrops = useCallback(async () => {
+    const r = await fetch("/api/drop", { cache: "no-store" }).catch(() => null);
+    if (r?.ok) setMyDrops(((await r.json()) as { drops: NonNullable<typeof myDrops> }).drops);
+  }, []);
+  async function takeBack(code: string) {
+    setDropBusy(code);
+    const r = await fetch("/api/drop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "return", code }) }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as { usd?: number; error?: string } | null;
+    setDropBusy(null);
+    setNote(r?.ok ? `${usd(j?.usd ?? 0)} is back on your eSIM as data.` : j?.error === "no_sim" ? "Get your own eSIM first, then the leftover can go onto it." : "That didn't work. Try again in a minute.");
+    loadDrops();
+  }
   const [sentLink, setSentLink] = useState<string | null>(null);
   // timed gifts: when the gift can be opened
   const [timed, setTimed] = useState(false);
@@ -207,6 +226,7 @@ export function Dashboard() {
 
   useEffect(() => { if (signedIn) loadSavings(); else setSavings(null); }, [signedIn, loadSavings]);
   useEffect(() => { if (signedIn) loadFamily(); else setFamily(null); }, [signedIn, loadFamily]);
+  useEffect(() => { if (signedIn && dropOn) loadDrops(); }, [signedIn, dropOn, loadDrops]);
 
   // family plan: add someone, change nothing else; or take them off
   async function familyAction(kind: "add" | "remove" | "allow", member?: string) {
@@ -347,10 +367,16 @@ export function Dashboard() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const to = q.get("send");
-    if (to && /^@?[A-Za-z0-9_]{1,15}$/.test(to)) {
-      setTo(to.startsWith("@") ? to : `@${to}`);
+    const isWallet = Boolean(to && /^0x[0-9a-fA-F]{40}$/.test(to));
+    if (to && (isWallet || /^@?[A-Za-z0-9_]{1,15}$/.test(to))) {
+      setTo(isWallet || to.startsWith("@") ? to : `@${to}`);
       setMode("send");
       setSheet("send");
+      // from a "top me up" link: the amount and note they asked for
+      const amt = q.get("amt");
+      if (amt && /^\d{1,4}(\.\d{1,2})?$/.test(amt)) setAmount(amt);
+      const msg = q.get("note");
+      if (msg) setGiftNote(msg.slice(0, 120));
     }
   }, []);
 
@@ -584,6 +610,10 @@ export function Dashboard() {
   // the stock route can't add someone else's eSIM fee, so that stays a USDG-only option
   // sending to an X handle always pays for their eSIM, since they are probably new
   const linkSend = mode === "send" && Boolean(status?.x) && byLink;
+  // a drop: one payment, one link, split between the first N people to open it
+  const drop = linkSend && dropOn;
+  const dropPeople = Math.floor(Number(dropN));
+  const badDrop = drop && !(dropPeople >= 2 && dropPeople <= 100);
   const toHandle = mode === "send" && status?.x && !byLink ? asHandle(to) : null;
   // several handles at once: a bulk send, the same amount to each
   const tokens = to.split(/[\s,]+/).filter(Boolean);
@@ -592,11 +622,11 @@ export function Dashboard() {
   const maxMany = DEPLOYMENT.vadoBatch ? 50 : 10;
   const many = manyTyped && badTokens.length === 0 ? [...new Set(tokens.map((x) => asHandle(x)!))] : null;
   const tooMany = Boolean(many && many.length > maxMany);
-  const people = BigInt(many ? many.length : 1);
-  const coverFee = toHandle || many || linkSend ? true : cover;
+  const people = BigInt(many ? many.length : drop && !badDrop ? dropPeople : 1);
+  const coverFee = drop ? false : toHandle || many || linkSend ? true : cover;
   const feeUnits = fees ? (mode === "self" ? (hasSim ? 0n : fees.sim) : coverFee && !viaStock ? fees.sim : 0n) : 0n;
   const totalUnits = (amountUnits + feeUnits) * people;
-  const tooSmall = fees !== null && amountUnits < fees.min;
+  const tooSmall = fees !== null && amountUnits < (drop ? fees.min + fees.sim : fees.min);
   const stock = viaStock ? holdings?.find((h) => h.address === stockAddr) ?? null : null;
   const stockMax = stockQuote ? withSlippage(stockQuote.amountIn) : null;
   const tooPoor = viaStock
@@ -607,7 +637,7 @@ export function Dashboard() {
   const badTo = mode === "send" && !linkSend && !isAddress(to) && !toHandle && !(many && !tooMany);
   const handleNeedsUsdg = Boolean((toHandle || many || linkSend) && viaStock);
   const busy = step !== "idle" && step !== "done";
-  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && !badTime && !handleNeedsUsdg && amountUnits > 0n
+  const canPay = Boolean(status?.ready) && signedIn && !busy && !tooSmall && !tooPoor && !badTo && !badTime && !badDrop && !(drop && timed) && !handleNeedsUsdg && amountUnits > 0n
     && (!viaStock || (stock !== null && stockQuote !== null));
 
   // stock tokens in this wallet, looked up when they choose to pay that way
@@ -666,7 +696,15 @@ export function Dashboard() {
         noteLost = Boolean(giftNote.trim()) && !j.noteSaved;
       }
       let link: string | null = null;
-      if (linkSend) {
+      if (drop) {
+        const r = await fetch("/api/drop", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: dropPeople, share: Number(formatUnits(amountUnits, 6)), note: giftNote }),
+        });
+        const j = (await r.json().catch(() => null)) as { address?: string; url?: string; totalUnits?: string; error?: string } | null;
+        if (!r.ok || !j?.address || !isAddress(j.address) || !j.url || BigInt(j.totalUnits ?? "0") !== totalUnits) throw new Error("drop failed");
+        dest = j.address;
+        link = j.url;
+      } else if (linkSend) {
         // a fresh claim link; its address holds the gift until someone opens it
         const r = await fetch("/api/sendlink", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: giftNote, at: giftIso }),
@@ -754,7 +792,7 @@ export function Dashboard() {
         }
         setStep("pay");
         hash = mode === "send"
-          ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [dest, amountUnits, coverFee] })
+          ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUpFor", args: [dest, drop ? totalUnits : amountUnits, coverFee] })
           : hasSim
             ? await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "topUp", args: [amountUnits] })
             : await c.wal.writeContract({ address: status.contracts.vadoPay, abi: vadoPayAbi, functionName: "buySim", args: [amountUnits] });
@@ -773,7 +811,10 @@ export function Dashboard() {
         setTimed(false);
         setGiftAt("");
         if (link) setSentLink(link);
-        setNote(link
+        if (drop) loadDrops();
+        setNote(drop
+          ? `Your drop is live. Share the link below. The first ${dropPeople} people to sign in with X get ${usd(Number(formatUnits(amountUnits, 6)))} each.`
+          : link
           ? `Sent. Share the link below with them${giftIso ? `. It opens ${new Date(giftIso).toLocaleString()}` : ""}. Whoever opens it first gets the data.`
           : toHandle
           ? `Sent. Give @${toHandle} this link: vado.digital/to/${toHandle}${noteLost ? ". Your note wasn't attached because you weren't signed in." : ""}`
@@ -1157,6 +1198,7 @@ export function Dashboard() {
               <span>Used so far</span>
               <strong>{account?.usedUsd == null ? "$0.00" : usd(account.usedUsd)}</strong>
             </div>
+            <RoamingCard days={account?.usage ?? []} />
           </>
         )}
         {stage !== "in" ? start : (
@@ -1187,8 +1229,9 @@ export function Dashboard() {
         <>
           {status?.x && (
             <div className="seg seg-wide" role="tablist" aria-label="How to send">
-              <button type="button" className={!byLink ? "is-on" : ""} onClick={() => { setByLink(false); setSentLink(null); }}>To a person</button>
-              <button type="button" className={byLink ? "is-on" : ""} onClick={() => { setByLink(true); setSentLink(null); }}>As a link</button>
+              <button type="button" className={!byLink ? "is-on" : ""} onClick={() => { setByLink(false); setDropOn(false); setSentLink(null); }}>To a person</button>
+              <button type="button" className={byLink && !dropOn ? "is-on" : ""} onClick={() => { setByLink(true); setDropOn(false); setSentLink(null); }}>As a link</button>
+              <button type="button" className={byLink && dropOn ? "is-on" : ""} onClick={() => { setByLink(true); setDropOn(true); setTimed(false); setSentLink(null); }}>Drop</button>
             </div>
           )}
           {!byLink && (
@@ -1197,16 +1240,41 @@ export function Dashboard() {
               <input value={toRaw} onChange={(e) => setTo(e.target.value)} placeholder={status?.x ? "@handle, several @handles, or 0x…" : "0x…"} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
             </label>
           )}
+          {drop && (
+            <label className="field">
+              <span>How many people</span>
+              <input inputMode="numeric" value={dropN} onChange={(e) => setDropN(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} aria-label="How many people" />
+            </label>
+          )}
+          {drop && myDrops && myDrops.length > 0 && (
+            <ul className="acts drops">
+              {myDrops.slice(0, 5).map((d) => (
+                <li key={d.code}>
+                  <div>
+                    <strong>{d.claimed} of {d.n} claimed</strong>
+                    <span className="muted">{usd(d.share)} each · {!d.funded ? "waiting for payment" : d.closed ? "closed" : d.leftover > 0 ? `${usd(d.leftover)} unclaimed` : "all claimed"}</span>
+                  </div>
+                  {d.funded && !d.closed && d.leftover > 0 ? (
+                    <button type="button" className="btn btn-ghost" disabled={dropBusy !== null} onClick={() => takeBack(d.code)}>{dropBusy === d.code ? "Working…" : "Take back"}</button>
+                  ) : (
+                    <button type="button" className="btn btn-ghost" onClick={() => navigator.clipboard?.writeText(d.url).catch(() => {})}>Copy link</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {(toHandle || many || linkSend) && (
             <>
               <label className="field">
                 <span>Add a note (optional)</span>
                 <input value={giftNote} onChange={(e) => setGiftNote(e.target.value.slice(0, 120))} placeholder="Safe travels" maxLength={120} />
               </label>
-              <label className="check">
-                <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
-                <span>Open on a date, like a birthday or the day they land</span>
-              </label>
+              {!drop && (
+                <label className="check">
+                  <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
+                  <span>Open on a date, like a birthday or the day they land</span>
+                </label>
+              )}
               {timed && (
                 <label className="field">
                   <span>Opens on</span>
@@ -1224,12 +1292,13 @@ export function Dashboard() {
                   <button type="button" className="btn btn-ghost" onClick={() => navigator.clipboard?.writeText(sentLink).catch(() => {})}>Copy</button>
                 </div>
                 <div className="row">
+                  {drop && <a className="btn btn-ghost" href={`https://x.com/intent/post?text=${encodeURIComponent(`Data drop: free mobile data that works in 210+ countries. First ${dropPeople} people get it.\n\n${sentLink}`)}`} target="_blank" rel="noopener">Post on X</a>}
                   <a className="btn btn-ghost" href={`https://wa.me/?text=${encodeURIComponent(`I sent you mobile data that works in 210+ countries: ${sentLink}`)}`} target="_blank" rel="noopener">WhatsApp</a>
                   <a className="btn btn-ghost" href={`https://t.me/share/url?url=${encodeURIComponent(sentLink)}&text=${encodeURIComponent("I sent you mobile data that works in 210+ countries")}`} target="_blank" rel="noopener">Telegram</a>
                 </div>
               </div>
             ) : (
-              <p className="muted">{viaStock ? "Sending by link needs USDG, so their eSIM is paid for too." : "You get a link to share anywhere: WhatsApp, Telegram, a DM. Whoever opens it first signs in with email or X and gets the data, eSIM included."}</p>
+              <p className="muted">{viaStock ? "Sending by link needs USDG, so their eSIM is paid for too." : drop ? (badDrop ? "Pick between 2 and 100 people." : `Each of the first ${dropPeople} people to open the link gets ${usd(Number(formatUnits(amountUnits, 6)))}. Someone new spends ${fees ? usd(Number(formatUnits(fees.sim, 6))) : "$3.00"} of theirs on the eSIM, everyone else gets it all as data. One per X account. ${usd(Number(formatUnits(totalUnits, 6)))} in total, and you can take back whatever isn't claimed.`) : "You get a link to share anywhere: WhatsApp, Telegram, a DM. Whoever opens it first signs in with email or X and gets the data, eSIM included."}</p>
             )
           ) : many ? (
             <p className="muted">
@@ -1738,6 +1807,7 @@ export function Dashboard() {
                 {sheet !== "esim" && card}
                 {sheet !== "esim" && load}
                 {sheet === "load" && (hasSim || (isOwner && !autoReady)) && auto}
+                {sheet === "load" && hasSim && wallet && <RequestLink handle={account?.handle ?? null} wallet={wallet} />}
                 {sheet === "esim" && esim}
               </>
             )}

@@ -779,7 +779,7 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 }
 
 /* send: person or link */
-.seg-wide { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
+.seg-wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; margin-bottom: 14px; }
 .sentlink { display: grid; gap: 10px; }
 
 /* family plan */
@@ -787,3 +787,7 @@ body[data-theme="dark"] .warn { background: #3d2c0f; color: #f3d9a8; }
 .fam li .muted { margin: 0; font-size: 14px; }
 .field-sm { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 14px; color: var(--muted, inherit); }
 .row .field-sm input, .field-sm input { width: 100%; flex: none; }
+.drops li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.drops li .muted { margin: 0; font-size: 14px; }
+.seg-wide button { white-space: nowrap; padding: 0 8px; }
+.roam-big { margin: 4px 0 6px; font-size: 40px; font-weight: 500; letter-spacing: -0.03em; }

@@ -77,6 +77,7 @@ export async function GET() {
     cap,
     passport: passport?.stamps ?? [],
     stamped,
+    handle: await d.store.get(`xname:${wallet.toLowerCase()}`).catch(() => null),
     // why the last auto top-up did or didn't go through
     auto: await lastCheck(d.store, wallet).catch(() => null),
   });
